@@ -1,6 +1,6 @@
 # X-CAVATE
 
-Convert vascular network geometries (e.g. from SimVascular) into collision-free 3D printer toolhead pathways and G-code. 
+Convert vascular network geometries (e.g. from svVascularize) into collision-free 3D printer toolhead pathways and G-code. 
 
 ### Core Developer and Original Author: Jessica Herrmann
 
@@ -27,7 +27,7 @@ Convert vascular network geometries (e.g. from SimVascular) into collision-free 
 
 ## Overview
 
-X-CAVATE accepts an input list of coordinates (in cm) specifying the b-splines constituting a vascular network. It reorders the coordinates such that they can be printed, from start to finish, to fabricate the network without collisions between the printhead nozzle and deposited ink.
+X-CAVATE accepts an input list of coordinates specifying the b-splines constituting a vascular network. By default the coordinates are read as centimeters (the unit svVascularize exports) and converted to millimeters; see [Units](#units). It reorders the coordinates such that they can be printed, from start to finish, to fabricate the network without collisions between the printhead nozzle and deposited ink.
 
 The pipeline performs seven steps:
 
@@ -120,7 +120,7 @@ X-CAVATE requires two input text files. Both support whitespace-separated, comma
 
 ### 1. Network File
 
-Contains vessel coordinates exported from SimVascular. Each vessel has a header line followed by coordinate rows.
+Contains vessel coordinates exported from svVascularize. Each vessel has a header line followed by coordinate rows.
 
 ```
 Vessel: 0, Number of Points: 100
@@ -136,14 +136,14 @@ Vessel: 1, Number of Points: 100
 
 | Column | Required | Description |
 |--------|----------|-------------|
-| 1-3 | Yes | x, y, z coordinates (in cm) |
+| 1-3 | Yes | x, y, z coordinates (in cm by default; see [Units](#units)) |
 | 4 | No | Vessel radius (for speed calculation) |
 | 5 | No | Arterial/venous flag: 0 = venous, any other number = arterial |
 
 **Constraints:**
 - Bifurcation points ("branchpoints") must exist ON the vessel from which they branch
 - Recommended: limit to 100 coordinates/vessel to avoid long runtimes
-- Coordinates should be in centimeters (X-CAVATE converts to mm internally)
+- Coordinates are expected in centimeters, as exported by svVascularize: X-CAVATE multiplies every coordinate (and radius) by the unit conversion factor, 10 by default, to work in mm. For a file that is already in millimeters, set the factor to 1 (GUI: *Geometry → Unit conversion factor*; CLI: `--convert_factor 1`; API: `convert_factor=1.0`). The inlet/outlet file must be in the same unit as the network file.
 
 ### 2. Inlet/Outlet File
 
@@ -240,7 +240,7 @@ This opens a browser at **http://localhost:8501** with:
   - **Pipeline** — Run button, progress bar (7 steps), 3D visualizations (original network, SM, and MM plots), download buttons
   - **Custom G-code** *(appears only when the toggle is on)* — Tabbed template editor for header, extrusion, pressure, and dwell snippets
   - **Print Instructions** — Step-by-step printing instructions for SM and MM modes
-  - **Calibration** — Compute volumetric flow rate (Q) and validate print accuracy
+  - **Pressure Calibration** — Compute volumetric flow rate (Q) and validate print accuracy (Pressure and Aerotech printer types; with Positive Ink an **Extrusion Calibration** tab fits the extrusion factor and shift instead)
 
 **Steps:**
 
@@ -522,31 +522,37 @@ The pipeline loads all `.txt` template files from `custom_gcode_dir`. Any missin
 |-----------|----------|-------------|
 | `network_file` | `--network_file` | Path to network coordinates .txt file |
 | `inletoutlet_file` | `--inletoutlet_file` | Path to inlet/outlet coordinates .txt file |
-| `nozzle_diameter` | `--nozzle_diameter` | Nozzle outer diameter in mm |
+| `nozzle_diameter` | `--nozzle_diameter` | Nozzle **outer** diameter in mm. Half of this value is the collision radius. For a stepped or nested nozzle, enter the largest outer diameter that will be submerged in the bath. |
 | `container_height` | `--container_height` | Print container height in mm |
 | `num_decimals` | `--num_decimals` | Decimal places for output rounding |
 | `amount_up` | `--amount_up` | Z-raise above container between passes (mm). Default: 10 |
 | `printer_type` | `--printer_type` | 0 = Pressure, 1 = Positive Ink, 2 = Aerotech |
 | `multimaterial` | `--multimaterial` | 0 = off, 1 = on. **Requires a 5-column input file** (x, y, z, radius, artven). If enabled without the artven column, the pipeline skips multimaterial processing and emits a warning. |
-| `tolerance_flag` | `--tolerance_flag` | 0 = off, 1 = on |
+| `tolerance_flag` | `--tolerance_flag` | Apply the collision tolerance (`tolerance`)? 0 = off, 1 = on. See [Tolerancing](#tolerancing) |
 | `speed_calc` | `--speed_calc` | Compute varying print speeds? 0 = off, 1 = on |
-| `plots` | `--plots` | Generate 3D plots? 0 = off, 1 = on |
+| `generate_plots` | `--plots` | Generate 3D plots? 0 = off, 1 = on |
 | `downsample` | `--downsample` | Downsample interpolated network? 0 = off, 1 = on |
-| `custom` | `--custom` | Use custom G-code templates? 0 = off, 1 = on |
+| `custom_gcode` | `--custom` | Use custom G-code templates? 0 = off, 1 = on |
+
+The 13 flags above are required on the command line. In the Python API only `network_file`, `inletoutlet_file`, `nozzle_diameter`, `container_height` and `num_decimals` are required; `amount_up` defaults to 10, `printer_type` to Pressure, `generate_plots` to on, and the other switches to off.
 
 ### Optional Parameters
+
+"Parameter" is the `XcavateConfig` field name used by the Python API; defaults are those of `xcavate/config.py` and `xcavate/cli.py`.
 
 | Parameter | CLI Flag | Default | Description |
 |-----------|----------|---------|-------------|
 | `algorithm` | `--algorithm` | `dfs` | Pathfinding algorithm: `dfs` |
 | `output_dir` | `--output_dir` | `outputs` | Output directory path |
-| `tolerance` | `--tolerance` | 0 | Tolerance amount (mm) |
+| `tolerance` | `--tolerance` | 0 | Collision tolerance (mm): a 3-D distance threshold, used only when `tolerance_flag` is on. See [Tolerancing](#tolerancing) |
+| `convert_factor` | `--convert_factor` | 10.0 | Input-unit multiplier applied to all coordinates: 10 = input in cm (svVascularize output), 1 = input already in mm |
 | `scale_factor` | `--scale_factor` | 1.0 | Network scale multiplier |
 | `container_x` | `--container_x` | 50.0 | Container x-dimension (mm) |
 | `container_y` | `--container_y` | 50.0 | Container y-dimension (mm) |
 | `top_padding` | `--top_padding` | 0.0 | Padding above max z (mm) |
 | `downsample_factor` | `--downsample_factor` | 1 | Downsample factor (integer) |
-| `flow` | `--flow` | 0.127 | Volumetric flow rate (mm^3/s) |
+| `flow` | `--flow` | 0.1609 | Volumetric flow rate (mm^3/s); exact default 0.1609429886081009 |
+| `speed_unit` | `--speed_unit` | `mm/min` | Unit of the feed rates (`F`) written to the G-code: `mm/min` or `mm/s`. Speeds are always *entered* in mm/s. For the Aerotech printer type (`--printer_type 2`) the CLI always writes `mm/s` and the GUI defaults to `mm/s` |
 | `print_speed` | `--print_speed` | 1.0 | Print speed / feed rate (mm/s) |
 | `jog_speed` | `--jog_speed` | 5.0 | Jog speed (mm/s) |
 | `jog_speed_lift` | `--jog_speed_lift` | 0.25 | Z-lift jog speed (mm/s) |
@@ -555,8 +561,14 @@ The pipeline loads all `.txt` template files from `custom_gcode_dir`. Any missin
 | `dwell_start` | `--dwell_start` | 0.08 | Dwell at pass start (s) |
 | `dwell_end` | `--dwell_end` | 0.08 | Dwell at pass end (s) |
 | `num_overlap` | `--num_overlap` | 0 | Overlap nodes for gap closure |
+| `overlap_algorithm` | `--overlap_algorithm` | `retrace` | Overlap algorithm: `retrace` |
+| `gap_extension_size` | `--gap_extension_size` | 0.0 | Extend each pass endpoint by this distance (mm) along its tangent. 0 = disabled |
 | `close_sm` | `--close_sm` | 0 | Gap extension file for SM? 0/1 |
 | `close_mm` | `--close_mm` | 0 | Gap extension file for MM? 0/1 |
+| `branchpoint_distance_threshold` | `--branchpoint_distance_threshold` | 0 | Maximum distance (mm) between a vessel endpoint and the nearest node of another vessel for the two to be joined as a branch. 0 = disabled: every endpoint that is not an inlet/outlet is joined to its nearest vessel, as in v0/v1. Suggested starting value when needed: 2 × nozzle diameter |
+| `reorder_passes` | `--reorder_passes` | 0 | Reorder the finished passes (nearest neighbour) to shorten nozzle travel. 0 = off, 1 = on. Changes the G-code relative to v0/v1 |
+| `collision_safe_order` | `--collision_safe_order` | 0 | Split passes so the nozzle never descends through printed ink. 0 = off, 1 = on. Changes the G-code relative to v0/v1 |
+| `automation1` | `--automation1` | 0 (CLI) | Aerotech only: wrap the G-code in an Automation1 program. The CLI default is 0; the `XcavateConfig` default is `True`, and the GUI toggle (shown for the Aerotech printer type) defaults to on |
 
 ### Multimaterial Parameters
 
@@ -564,6 +576,7 @@ The pipeline loads all `.txt` template files from `custom_gcode_dir`. Any missin
 |-----------|----------|---------|-------------|
 | `offset_x` | `--offset_x` | 103.0 | Printhead X offset (mm) |
 | `offset_y` | `--offset_y` | 0.5 | Printhead Y offset (mm) |
+| `offset_z` | `--offset_z` | 0.0 | Printhead Z offset (mm) |
 | `front_nozzle` | `--front_nozzle` | 1 | 1 = venous in front, 2 = behind |
 | `printhead_1` | `--printhead_1` | Aa | Arterial printhead name |
 | `printhead_2` | `--printhead_2` | Ab | Venous printhead name |
@@ -576,16 +589,17 @@ The pipeline loads all `.txt` template files from `custom_gcode_dir`. Any missin
 
 | Parameter | CLI Flag | Default | Description |
 |-----------|----------|---------|-------------|
-| `positiveInk_start` | `--positiveInk_start` | 0.0 | Extrusion start value |
-| `positiveInk_end` | `--positiveInk_end` | 0.0 | Extrusion stop value |
-| `positiveInk_radii` | `--positiveInk_radii` | 0 | Use vessel radii? 0/1 |
-| `positiveInk_diam` | `--positiveInk_diam` | 1.0 | Vessel diameter (mm) |
-| `positiveInk_syringe_diam` | `--positiveInk_syringe_diam` | 1.0 | Syringe diameter (mm) |
-| `positiveInk_factor` | `--positiveInk_factor` | 1.0 | Extrusion multiplier |
-| `positiveInk_start_arterial` | `--positiveInk_start_arterial` | 0.0 | Arterial start value |
-| `positiveInk_start_venous` | `--positiveInk_start_venous` | 0.0 | Venous start value |
-| `positiveInk_end_arterial` | `--positiveInk_end_arterial` | 0.0 | Arterial end value |
-| `positiveInk_end_venous` | `--positiveInk_end_venous` | 0.0 | Venous end value |
+| `positive_ink_start` | `--positiveInk_start` | 0.0 | Extrusion start value |
+| `positive_ink_end` | `--positiveInk_end` | 0.0 | Extrusion stop value |
+| `positive_ink_radii` | `--positiveInk_radii` | 0 | Use vessel radii? 0/1 |
+| `positive_ink_diam` | `--positiveInk_diam` | 1.0 | Vessel diameter (mm) |
+| `positive_ink_syringe_diam` | `--positiveInk_syringe_diam` | 1.0 | Syringe diameter (mm) |
+| `positive_ink_factor` | `--positiveInk_factor` | 1.0 | Extrusion multiplier |
+| `positive_ink_shift` | `--positiveInk_shift` | 0.0 | Radius shift (mm) from positive-displacement calibration |
+| `positive_ink_start_arterial` | `--positiveInk_start_arterial` | 0.0 | Arterial start value |
+| `positive_ink_start_venous` | `--positiveInk_start_venous` | 0.0 | Venous start value |
+| `positive_ink_end_arterial` | `--positiveInk_end_arterial` | 0.0 | Arterial end value |
+| `positive_ink_end_venous` | `--positiveInk_end_venous` | 0.0 | Venous end value |
 
 ### Printer Types
 
@@ -610,15 +624,19 @@ outputs/
 ├── graph/
 │   ├── graph.txt               # Adjacency graph
 │   ├── special_nodes.txt       # Branchpoints, endpoints, inlets, outlets
-│   ├── SM_x_coords.txt         # Single-material x coordinates per pass
-│   ├── SM_y_coords.txt         # Single-material y coordinates per pass
-│   ├── SM_z_coords.txt         # Single-material z coordinates per pass
-│   ├── SM_combined.txt         # Combined xyz per pass
-│   ├── MM_*.txt                # Multimaterial equivalents (if enabled)
-│   └── ...
+│   ├── x_coordinates_SM.txt    # Single-material x coordinates per pass
+│   ├── y_coordinates_SM.txt    # Single-material y coordinates per pass
+│   ├── z_coordinates_SM.txt    # Single-material z coordinates per pass
+│   ├── all_coordinates_SM.txt  # Combined coordinates per pass
+│   ├── radii_list_SM.txt       # Radius per node (input has a radius column)
+│   ├── printspeed_list_SM.txt  # Print speed per node (speed calculation on)
+│   ├── vesseltype_list_SM.txt  # Arterial/venous flag per node (5-column input)
+│   └── *_MM.txt                # Multimaterial equivalents (if enabled)
 ├── gcode/
 │   ├── gcode_SM_pressure.txt   # Single-material G-code
 │   └── gcode_MM_pressure.txt   # Multimaterial G-code (if enabled)
+│                               # ("pressure" becomes "positive_ink" or "aerotech"
+│                               #  for the other printer types)
 ├── plots/
 │   ├── network_original.html   # Interactive 3D plot (original network)
 │   ├── network_SM.html         # Interactive 3D plot (single material)
@@ -666,7 +684,7 @@ xcavate/
 │   └── gui/
 │       └── app.py               # Streamlit web interface
 │
-├── tests/                       # Core regression suite (117 tests)
+├── tests/                       # Core regression suite
 │   ├── conftest.py              # Shared fixtures (Y-shaped network)
 │   ├── test_preprocessing.py
 │   ├── test_graph.py
@@ -679,6 +697,7 @@ xcavate/
 │   ├── test_stress_edge_cases.py
 │   ├── test_plotting.py
 │   ├── test_version.py
+│   ├── test_defaults.py         # API / CLI / GUI defaults agree (and match v0/v1 where hard-coded)
 │   └── verification_harness/    # 3-way (v0/v1/v2) end-to-end G-code comparison
 │       ├── pipelines.py         # Pipeline registry + case discovery
 │       ├── run_verification.py  # Orchestrator (discover -> run -> diff -> report)
@@ -687,6 +706,8 @@ xcavate/
 │       ├── v0_runner.py, v1_runner.py   # in-memory patches for the legacy scripts
 │       ├── legacy_scripts/      # vendored xcavate_Science.py (v0), xcavate_11_30_25.py (v1)
 │       ├── final_report/        # generated comparison report (summary + per-case gcode)
+│       ├── test_committed_gcode.py  # archived v0/v1/v2 G-code agrees; v2 reproduces it
+│       ├── generated/           # 100 svVascularize-generated networks: inputs, settings, expected G-code, tests
 │       └── test_*.py            # harness unit tests
 │
 ├── data/
@@ -732,6 +753,17 @@ pip install ".[dev]"
 pytest tests/ -v
 ```
 
+### Test tiers
+
+| Tier | Command | What it does |
+|------|---------|--------------|
+| Quick | `pytest -m "not slow"` | Unit tests; v2 re-run on each of the 100 generated networks and on two of the seven verification networks, compared byte for byte with its archived G-code and move for move with the archived v1 output; archived v0 vs v1 on the generated networks (about 30 s) |
+| Default | `pytest` | Everything above, plus the archived v0/v1/v2 comparison on all seven verification networks and v2 re-run on the 500-vessel one (about 40 s) |
+| svVascularize (opt-in) | `pytest -m svv` | Regenerates test networks with svVascularize and checks they are byte-identical to the archived inputs. Skipped if no Python with `svv` is found |
+| Legacy (opt-in) | `pytest -m legacy` | Re-runs the vendored v0 and v1 scripts and compares with their archived G-code |
+
+The cross-version comparison is described in `tests/verification_harness/final_report/FINAL_REPORT.md` (seven verification networks) and `tests/verification_harness/generated/REPORT.md` (100 svVascularize-generated networks; see `tests/verification_harness/generated/README.md` for the archive layout and how to regenerate it).
+
 ### Code Style
 
 ```bash
@@ -749,11 +781,26 @@ docker run -p 8501:8501 xcavate
 
 ## Volumetric Flow Rate
 
-The volumetric flow rate `Q` of the ink through the printhead nozzle varies with the ink, syringe, and nozzle. It can be experimentally determined using the Calibration tab in the GUI: hold pressure constant, print calibration filaments at different speeds (one speed per target diameter group), measure the resulting filament diameters, and compute `Q = v * π * r²` for each group. This value is necessary when printing vessels of varying radii. If not specified, X-CAVATE defaults to 0.127 mm^3/s.
+The volumetric flow rate `Q` of the ink through the printhead nozzle varies with the ink, syringe, and nozzle. It can be experimentally determined using the Pressure Calibration tab in the GUI: hold pressure constant, print calibration filaments at different speeds (one speed per target diameter group), measure the resulting filament diameters, and compute `Q = v * π * r²` for each group. This value is necessary when printing vessels of varying radii. If not specified, X-CAVATE defaults to 0.1609 mm^3/s (0.1609429886081009).
+
+## Units
+
+| Quantity | Unit | Setting |
+|----------|------|---------|
+| Input coordinates and radii (network and inlet/outlet files) | cm by default | `convert_factor` (GUI: *Geometry → Unit conversion factor*; CLI: `--convert_factor`). 10 = input in cm (default; svVascularize output can be used directly), 1 = input already in mm |
+| Internal geometry, nozzle and container dimensions, tolerance, offsets | mm | — |
+| Print, jog and lift speeds as entered | mm/s | — |
+| Feed rates (`F`) written to the G-code | mm/min by default; mm/s for the Aerotech printer type | `speed_unit` (GUI: *G-code speed unit*; CLI: `--speed_unit mm/min` or `mm/s`) |
+| Volumetric flow rate | mm^3/s | `flow` |
+| Pressures (multimaterial) | psi | `resting_pressure`, `active_pressure` |
+
+X-CAVATE v0 and v1 hard-coded the ×10 (cm → mm) conversion and wrote feed rates in mm/s. v2 keeps the cm default; its G-code feed rates are in mm/min unless `speed_unit` is set to `mm/s`. Check which unit your motion controller expects: the same number read as mm/s is 60 times faster than read as mm/min.
 
 ## Tolerancing
 
-Branchpoints are sites prone to nozzle collisions because they contain many closely-spaced coordinates. The tolerance value overrides the nozzle outer diameter for collision detection at these sites: any neighboring coordinate within the tolerance distance will be included in the same print pass, even if it would normally be flagged as a collision. Default: 0 (no tolerance).
+Collision avoidance works on nodes. A node cannot be printed while an unprinted node lies below it within the nozzle radius (`nozzle_diameter` / 2) in XY, because the nozzle would later have to pass through the ink deposited at the upper node. Branchpoints are prone to this because they contain many closely-spaced coordinates.
+
+With tolerancing on (`tolerance_flag`), such a blocking node is ignored if its straight-line (3-D) distance to the node being printed is less than `tolerance`. The tolerance is therefore a 3-D distance threshold in mm. It is not a diameter, it does not replace the nozzle diameter, and it does not need to be smaller than the nozzle radius: 0.5 mm with a 0.65 mm outer-diameter nozzle (radius 0.325 mm) is a valid setting. Default: 0 (no tolerance).
 
 ## Gap Closure
 

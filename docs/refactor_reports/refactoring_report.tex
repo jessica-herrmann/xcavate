@@ -57,7 +57,6 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small\textcolor{codegray}{X-CAVATE Refactoring Report}}
-\fancyhead[R]{\small\textcolor{codegray}{Confidential}}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 
@@ -92,9 +91,10 @@
 \textbf{Repository:} & \texttt{jessica-herrmann/xcavate} \\
 \textbf{Branch:} & \texttt{xcavate-v2} \\
 \textbf{Date:} & March 31, 2026 \\
+\textbf{Revised:} & November 29, 2026 \\
 \textbf{Version:} & 2.1.0 \\
 \textbf{Commits:} & 75 total \\
-\textbf{Status:} & Production-ready, all 117 tests passing \\
+\textbf{Status:} & All tests passing (137 core + 74 harness at revision) \\
 \end{tabular}
 \vfill
 {\small Prepared for engineering review. This document covers architecture, algorithmic changes,\\performance benchmarks, and correctness verification.\par}
@@ -113,13 +113,13 @@ The X-CAVATE codebase has been transformed from a single 5,568-line monolithic P
 \begin{itemize}[leftmargin=2em]
     \item \textbf{Modular architecture:} 0 classes, 3 functions $\rightarrow$ 22 classes, 130 functions across well-defined modules.
     \item \textbf{Algorithmic optimization:} Gap closure pipeline reduced from \bigO{P^2 \times N} to \bigO{P \times N}, yielding up to \textbf{144$\times$ speedup} at 500 passes.
-    \item \textbf{Correctness guarantee:} A three-way harness (2023 script v0, its 2025 fork v1, and this refactor v2) confirms v2 is bit-identical to the v1 monolith it refactors on six of seven verification networks; the seventh (500-vessel) differs only in pass \emph{order} via a documented branchpoint tiebreak (same geometry, same total path). Remaining differences are cosmetic formatting.
+    \item \textbf{Cross-version comparison:} A three-way harness runs the 2023 script (v0), its 2025 fork (v1) and this refactor (v2) on seven verification networks and compares the motion (\texttt{G1}) lines of their G-code. At the harness settings, v1 and v2 write the same \texttt{G1} moves, in the same order, on all seven networks, and the print (deposition) moves of v0 are the same as well. v0's travel moves at each nozzle change differ from v1/v2 on the multimaterial networks. The same holds on 100 further networks generated with svVascularize, once all versions are given the same inlet and outlet; as exported by svVascularize, v0 and v1 fail to recognise the inlet or outlet on 96 of those 100, and v2 recognises both on all (Section~\ref{sec:generated}). See Section~\ref{sec:verification} for the settings, the results and their limits.
     \item \textbf{Full backward compatibility:} All 57 original CLI arguments preserved; identical command-line interface.
-    \item \textbf{Comprehensive test coverage:} 117 tests covering unit, integration, stress, edge-case, and performance benchmarks, plus a 45-test verification harness.
+    \item \textbf{Comprehensive test coverage:} 117 tests covering unit, integration, stress, edge-case, and performance benchmarks, plus a 45-test verification harness. (Code-size and test-count figures throughout this report are as of March 31, 2026; at the November 2026 revision the suite has 137 core tests and 74 harness tests.)
     \item \textbf{Robustness improvements:} Iterative DFS (no recursion depth limits), KD-tree spatial indexing, structured error handling.
 \end{itemize}
 
-No mathematical or algorithmic logic was altered---all changes are structural, organizational, and performance-related. With default settings the refactored code produces numerically identical output to the monolith it refactors on every verification network except the dense 500-vessel case, where equidistant-branchpoint ties are broken differently (KD-tree vs.\ brute force), yielding a different pass order but the same vessels and total path (see Section~\ref{sec:equivalence-note}). Remaining differences are cosmetic formatting only. An optional nearest-neighbor pass reordering feature (disabled by default) can further minimize nozzle travel.
+The refactoring was meant to change structure, organization and performance, not the toolpath. Two qualifications apply. First, the port did not reproduce v1 exactly at the outset: the three-way comparison found five places where v2 behaved differently from v1, and each was changed to match v1 (Section~\ref{sec:v2-changes}). Second, v2 adds behaviour that v0 and v1 do not have: a choice of feed-rate unit (mm/min by default, where v0 and v1 write mm/s), an optional branch-point distance threshold, optional nearest-neighbor pass reordering, optional collision-safe pass ordering and optional automatic gap extension. All of these except the feed-rate unit are off by default. With them off and the feed-rate unit set to mm/s, v2 writes the same \texttt{G1} moves as v1 on the seven verification networks (Section~\ref{sec:equivalence-note}). Differences outside the motion lines (comments, whitespace, number formatting, Aerotech-specific commands) remain.
 
 % ===== GUIDING DESIGN PHILOSOPHY =====
 \section{Guiding Design Philosophy}
@@ -128,22 +128,22 @@ The redesign of X-CAVATE was approached with three guiding questions applied to 
 
 \subsection{Question 1: Is the work produced equivalent to the original code?}
 
-\textbf{Requirement:} The validity of all outputs must produce \textbf{100\% equivalence} between old code and new code. This is not a guideline---it is a hard constraint.
+\textbf{Design goal:} with its new options off, the refactored code should write the same toolpath as the code it replaces. This was treated as an acceptance criterion and tested, not assumed; where the test found a difference, v2 was changed (Section~\ref{sec:v2-changes}).
 
-Equivalence was established at three levels:
+Agreement with the original was checked at three levels:
 
 \begin{itemize}[leftmargin=2em]
-    \item \textbf{Core pipeline stages:} Graph construction, pathfinding, gap closure, pass subdivision, multimaterial classification, and speed calculation produce identical results to the original on the verification networks, with the single documented 500-vessel pass-ordering exception. Output files are numerically identical with only cosmetic formatting differences (trailing whitespace, trailing decimal zeros).
+    \item \textbf{Core pipeline stages:} On the seven verification networks, at the harness settings, v2's G-code contains the same \texttt{G1} moves as v1's, in the same order (coordinates within $5\times10^{-7}$\,mm, feed rates within $5\times10^{-7}$; both are output rounding). On the 500-vessel network the adjacency graph and the passes after depth-first search and after gap closure were also compared with v1's and are the same. Lines other than \texttt{G1} moves are not compared and do differ (comments, whitespace, number formatting).
     \item \textbf{Function-by-function:} Each of the 7 optimized gap-closure functions was tested against a re-implementation of the original's nested-loop algorithm on a multi-branch test network. All outputs match.
-    \item \textbf{Automated regression:} 117 tests verify invariants, boundary conditions, and output correctness, backed by a 45-test, seven-network harness comparing v0/v1/v2 end-to-end.
+    \item \textbf{Automated regression:} the test suite verifies invariants, boundary conditions, and output correctness, including tests that re-run v2 and compare its output with the archived G-code, backed by the seven-network harness comparing v0/v1/v2 end-to-end.
 \end{itemize}
 
-Where behavioral equivalence required special care---such as last-match-wins overwrite semantics in \texttt{close\_gaps\_condition0}, cascade marking in \texttt{\_remove\_redundant\_single\_node\_passes}, and iteration order of set-based indices---the optimized code explicitly replicates the original's behavior (see Section~\ref{sec:gap-closure-detail} for details). These are not approximations; they are verified exact reproductions.
+Where behavioral equivalence required special care---such as last-match-wins overwrite semantics in \texttt{close\_gaps\_condition0}, cascade marking in \texttt{\_remove\_redundant\_single\_node\_passes}, and iteration order of set-based indices---the optimized code explicitly replicates the original's behavior (see Section~\ref{sec:gap-closure-detail} for details), and the replication is checked by the tests above.
 
 \subsubsection{Pass Ordering: Optional Reordering}
 \label{sec:equivalence-note}
 
-The refactored code includes an \textbf{optional} nearest-neighbor pass reordering step that minimizes nozzle travel distance between passes. This feature is \textbf{disabled by default} (\texttt{reorder\_passes=False}) to preserve 100\% output equivalence with the original code.
+The refactored code includes an \textbf{optional} nearest-neighbor pass reordering step that minimizes nozzle travel distance between passes. This feature is \textbf{disabled by default} (\texttt{reorder\_passes=False}) so that the default pass order is the original's.
 
 \begin{center}
 \begin{tabular}{lcc}
@@ -158,9 +158,9 @@ MM output (all) & Numerically identical\textsuperscript{*} & Numerically identic
 \end{tabular}
 \end{center}
 
-When disabled, both SM and MM outputs are numerically identical to the original (cosmetic formatting differences only---trailing whitespace, trailing decimal zeros, G-code comment style). When enabled, SM passes are reordered to minimize nozzle travel distance; MM passes are never reordered.
+When disabled, the SM and MM \texttt{G1} moves match the original's on the seven verification networks (the remaining differences are trailing whitespace, trailing decimal zeros and G-code comment style). When enabled, SM passes are reordered to minimize nozzle travel distance; MM passes are never reordered.
 
-\textsuperscript{*}\textit{Cosmetic differences only: trailing whitespace on pass headers, trailing zeros in decimal formatting, G-code comment style. All numerical values and commands are identical.}
+\textsuperscript{*}\textit{As verified on the seven networks of Section~\ref{sec:verification}, with feed rates written in mm/s. Differences: trailing whitespace on pass headers, trailing zeros in decimal formatting, G-code comment style.}
 
 \subsection{Question 2: Is each performance improvement necessary or cosmetic?}
 
@@ -219,19 +219,21 @@ CLI backward compatibility & \checkmark & & \\
 
 \textbf{Summary:} Performance and robustness changes (gap closure, DFS, KD-tree) benefit the \textbf{end user} directly---they can run larger networks without crashes or unreasonable wait times. Structural changes (modularity, deduplication, tests) benefit \textbf{code maintenance and development}---bugs can be isolated, fixed in one place, and verified with automated tests. New features (GUI, calibration, pass reordering) benefit the \textbf{end user} by providing capabilities that did not previously exist.
 
-\subsection{Fundamental Equivalence Guarantee}
+\subsection{What the Equivalence Testing Shows}
 
-With respect to the three guiding questions, the following guarantee holds:
+No general guarantee of equivalence is claimed. What has been tested is this:
 
 \begin{center}
-\fbox{\parbox{0.85\textwidth}{\centering
-\textbf{With default settings, the refactored X-CAVATE code reproduces the output of the monolith it refactors---bit-identically on six of seven verification networks.}\\[0.5em]
-Verified by a three-way harness (v0/v1/v2) across seven real networks: on six, v2's G-code trajectories are bit-identical to v1 (numerical values, pass contents, ordering, and commands all match; only cosmetic formatting differs). On the dense 500-vessel network, equidistant-branchpoint ties are resolved differently, producing a different pass \emph{order} (same vessels, same total path). No mathematical or algorithmic logic was altered.
+\fbox{\parbox{0.85\textwidth}{
+\textbf{On seven verification networks, at the harness settings, v2 writes the same \texttt{G1} moves as v1, in the same order, and the same print (deposition) moves as v0.}\\[0.5em]
+\emph{Settings:} v2's defaults with \texttt{-{}-speed\_unit mm/s} (v2's default is mm/min), a 0.41\,mm nozzle, the pressure printer type, and the flow rate that v0 and v1 hard-code.\\[0.3em]
+\emph{Exception:} on the two multimaterial networks, v0's travel moves at each nozzle change differ from v1/v2 (v0 hard-codes the lift height and feed rate and has no Y offset).\\[0.3em]
+\emph{Not covered:} positive-displacement and Aerotech G-code, lines other than \texttt{G1} moves, other networks and other settings. The legacy scripts are run with small in-memory patches so that they complete (Section~\ref{sec:legacy-patches}).
 }}
 \end{center}
 
 
-% ===== ARCHITECTURE COMPARISON =====
+% ===== ARCHITECTURE =====
 \section{Architecture Comparison}
 
 \subsection{Original Architecture: Monolithic Script}
@@ -396,7 +398,7 @@ Repeated daughters & Partially handled & Full detection with distance-based prun
 \end{tabularx}
 \end{table}
 
-\textbf{Why:} Extracting graph construction into its own module makes the branchpoint detection algorithm testable in isolation. KD-tree queries replace brute-force nearest-neighbor searches.
+\textbf{Why:} Extracting graph construction into its own module makes the branchpoint detection algorithm testable in isolation. KD-tree queries replace brute-force nearest-neighbor searches. The rules applied to the neighbours found are those of the original, including its rule for non-consecutive daughter nodes (Section~\ref{sec:v2-changes}, item~4).
 
 \subsection{Pathfinding (DFS)}
 
@@ -720,12 +722,13 @@ The original script fails with \texttt{RecursionError: maximum recursion depth e
 
 % ===== CORRECTNESS =====
 \section{Correctness Verification}
+\label{sec:verification}
 
 \subsection{Methodology}
 
 Correctness is verified by a three-way pipeline harness
 (\texttt{tests/verification\_harness/}) that compares three generations of
-X-CAVATE on seven real vascular networks drawn from the published figures:
+X-CAVATE on the seven vascular networks in \texttt{data/verification/}:
 
 \begin{itemize}[leftmargin=2em]
     \item \textbf{v0} --- \texttt{xcavate\_Science.py} (Jun 2023), the earliest 4{,}249-line script.
@@ -733,69 +736,105 @@ X-CAVATE on seven real vascular networks drawn from the published figures:
     \item \textbf{v2} --- the modular \texttt{xcavate/} package described in this report.
 \end{itemize}
 
-Each pipeline is invoked as an isolated subprocess on identical canonical
-parameters (\texttt{nozzle\_diameter=0.41}, \texttt{container\_height=50},
-pressure printer, and \texttt{flow} pinned to v1's hardcoded
-\texttt{0.1609429886081009} so feedrate differences cannot mask coordinate
-differences). The emitted G-code is parsed and diffed pairwise:
-\texttt{max\_xyz\_dev} is the largest XYZ deviation (mm) between matched
-\texttt{G1} moves after preamble alignment (\texttt{align\_on\_first\_g1}).
-A value of \textbf{0} denotes bit-identical \texttt{G1} trajectories;
-$5\times10^{-7}$ is float-printing noise only (different decimal rendering,
-no coordinate divergence).
+Each pipeline is invoked as an isolated subprocess with the same canonical
+parameters: a 0.41\,mm nozzle diameter, a 50\,mm container height, the
+pressure printer type, 6 output decimals, speed calculation on, tolerance off, and
+\texttt{flow} set to the value v0 and v1 hard-code
+(\texttt{0.1609429886081009}). v2 is additionally given
+
+\begin{center}
+{\small\texttt{-{}-convert\_factor 10 \ -{}-branchpoint\_distance\_threshold 0 \ -{}-reorder\_passes 0 \ -{}-speed\_unit mm/s}}
+\end{center}
+
+The first three restate v2's defaults. The last is \emph{not} v2's default:
+v0 and v1 write feed rates in mm/s, and v2 writes mm/min unless told
+otherwise.
+
+The emitted G-code is compared on its motion (\texttt{G1}) lines, at two
+levels. \emph{Print moves} are the absolute \texttt{G1} lines that carry X, Y,
+a nozzle-height word and a feed rate: the deposited toolpath. (In these
+pressure-printer files the nozzle height is on the Aerotech A or B axis; there
+is no Z word.) \emph{All G1 moves} adds the travel moves between passes: lift,
+jog, lower, and the nozzle change in multimaterial files. Two versions are
+\emph{identical} at a level when they have the same number of moves and each
+pair of moves, in order, agrees within $10^{-6}$\,mm in every coordinate and
+within $10^{-6}$ in feed rate. The largest deviation found between identical
+versions is $5\times10^{-7}$, which is output rounding (v0 writes unrounded
+coordinates, v0 and v1 unrounded feed rates).
+
+Lines that are not \texttt{G1} moves are not compared. They differ by version:
+v0 writes Aerotech \texttt{Enable}, \texttt{BRAKE} and \texttt{DWELL} commands
+around every pass, v1 a leading \texttt{G90}, v2 a comment on the first pass.
+
+\paragraph{Correction to earlier versions of this report.} Earlier versions
+compared whole files line by line after aligning their first \texttt{G1} line,
+and listed v0 as 32--90\,mm away from v1 and v2 on every network. Those
+figures were an artifact: v0's extra non-motion lines offset the comparison
+from the first pass onward. Compared on \texttt{G1} lines, v0 and v1 agree as
+shown below. Earlier versions also described the v0 figures as ``a genuine
+algorithm change'' between the 2023 script and the later pipelines; the
+committed G-code does not support that, and the statement is withdrawn. The
+path lengths previously listed were X/Y-only; those below are 3-D.
 
 \subsection{Results}
 
 \begin{table}[H]
 \centering
-\caption{Pairwise maximum XYZ deviation (mm) across the seven verification networks}
-\begin{tabular}{lrrr}
+\caption{Motion-line comparison on the seven verification networks, from the G-code committed under \texttt{tests/verification\_harness/final\_report/gcode/}. Print moves and print-path length are the same in v0, v1 and v2 on every network.}
+\small
+\begin{tabular}{lrrrrr}
 \toprule
-\textbf{Network (vessels)} & \textbf{v0$\leftrightarrow$v1} & \textbf{v0$\leftrightarrow$v2} & \textbf{v1$\leftrightarrow$v2} \\
+ & \multicolumn{2}{c}{\textbf{Print moves (v0 = v1 = v2)}} & \multicolumn{3}{c}{\textbf{All G1 moves}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+\textbf{Network} & \textbf{Moves} & \textbf{Path (mm)} & \textbf{v0} & \textbf{v1} & \textbf{v2} \\
 \midrule
-\texttt{cnet\_100\_points} (100)        & 32.47 & 32.47 & 0 \\
-\texttt{4\_vessels} (4)                  & 33 & 33 & 0 \\
-\texttt{9\_vessels} (9)                  & 38.41 & 38.41 & 0 \\
-\texttt{14\_vessels} (14)                & 35.17 & 35.17 & 0 \\
-\texttt{61\_vessels} (61, multimaterial) & 90 & 90 & $5\times10^{-7}$ \\
-\texttt{5-1-23} (multimaterial)          & 72.72 & 72.72 & $5\times10^{-7}$ \\
-\texttt{500\_vessels} (500)              & 71.16 & 69.94 & 70.19 \\
+\texttt{cnet\_100\_points}            & 14{,}649 & 1{,}834.494 & 16{,}128 & 16{,}128 & 16{,}128 \\
+\texttt{4\_vessels}                   & 1{,}805  & 321.087     & 1{,}896  & 1{,}896  & 1{,}896 \\
+\texttt{9\_vessels}                   & 3{,}316  & 573.401     & 3{,}447  & 3{,}447  & 3{,}447 \\
+\texttt{14\_vessels}                  & 4{,}148  & 748.832     & 4{,}367  & 4{,}367  & 4{,}367 \\
+\texttt{61\_vessels} (multimaterial)  & 7{,}918  & 908.897     & 9{,}834  & 10{,}017 & 10{,}017 \\
+\texttt{5-1-23} (multimaterial)       & 2{,}118  & 289.516     & 2{,}424  & 2{,}457  & 2{,}457 \\
+\texttt{500\_vessels}                 & 67{,}521 & 7{,}308.610 & 79{,}132 & 79{,}132 & 79{,}132 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{v1 and v2 produce bit-identical \texttt{G1} trajectories} (0\,mm, or
-$5\times10^{-7}$ float noise on the multimaterial cases) on every network
-except the 500-vessel case. The larger v0$\leftrightarrow$\{v1,\,v2\}
-deviations are not a v2 regression: they reflect a genuine algorithm change
-between the 2023 script and the two later pipelines, which agree with each
-other exactly. Three latent correctness bugs surfaced in v2 during this
-comparison and were fixed (below) until v2 matched v1 move-for-move.
+\begin{table}[H]
+\centering
+\caption{Networks (of seven) on which each pair of versions is identical}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Pair} & \textbf{Print moves} & \textbf{All G1 moves} \\
+\midrule
+v1 $\leftrightarrow$ v2 & 7 of 7 & 7 of 7 \\
+v0 $\leftrightarrow$ v1 & 7 of 7 & 5 of 7 \\
+v0 $\leftrightarrow$ v2 & 7 of 7 & 5 of 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\subsection{Residual difference: the 500-vessel branchpoint tiebreak}
+\textbf{v1 and v2 write the same \texttt{G1} moves, in the same order, on all
+seven networks}, and v0's print moves are the same as theirs on all seven. On
+the five single-material networks v0's travel moves match as well. On the two
+multimaterial networks they do not: at each nozzle change v0 raises both heads
+by a hard-coded 30\,mm (60\,mm before the first pass) and shifts 103\,mm in X at \texttt{F5} (\texttt{F10} before the first pass), whereas v1 and
+v2 raise by \texttt{container\_height + amount\_up} (60\,mm at the harness
+settings), shift X at the \texttt{jog\_translation} speed (\texttt{F10}) and
+add a Y shift of \texttt{offset\_y}. v0 has no arguments for these values, so
+this difference cannot be removed from v2's side without departing from v1.
 
-The 500-vessel network is the sole case where every pair diverges
-($\sim$70\,mm). The cause is not a computational error but a tie-breaking
-ambiguity: at branchpoints where two candidate daughter nodes are at
-\emph{exactly equal} distance from a vessel endpoint, each implementation
-resolves the tie differently---v2 via \texttt{scipy.cKDTree} (binary tree),
-v0/v1 via nested-loop brute force with slightly different iteration order.
-On the sparse 4--14 vessel networks ties essentially never occur, so the
-adjacency graphs match exactly and v1$\leftrightarrow$v2 is 0. On the dense
-500-vessel vasculature $\sim$10--20 branchpoints have effectively-tied
-candidates, producing different daughter assignments, a different DFS visit
-order, and $\sim$70\,mm of pass-ordering divergence. All three pipelines
-still print the same vessels with the same total path length; only the visit
-order differs. This is tracked as the
-\texttt{branchpoint-tiebreak-large-network} known delta in the harness;
-forcing byte-equivalence would require an explicit secondary tiebreaker
-(e.g.\ ``on equal distance, pick the smaller node index'') applied
-identically across all three implementations.
+These results hold for the settings and scope stated above: pressure-printer
+G-code, \texttt{G1} lines, feed rates in mm/s, legacy scripts patched as in
+Section~\ref{sec:legacy-patches}. A v2 run at its defaults writes the same
+moves with feed rates in mm/min.
 
-\subsection{Bugs fixed in v2}
+\subsection{Changes made to v2 to reproduce v1}
+\label{sec:v2-changes}
 
-The three-way comparison surfaced three latent bugs in v2, each now covered
-by a regression test:
+The three-way comparison found five places where v2 did not behave as v1
+does. Each was changed to match v1 and is covered by a regression test. Items
+1--3 were made while the harness was first built (April 2026); items 4--5
+were made later and removed the last difference, on the 500-vessel network.
 
 \begin{enumerate}[leftmargin=2em]
     \item \textbf{Inlet/outlet matching ran pre-interpolation.} The
@@ -813,28 +852,144 @@ by a regression test:
     Swapped artery/vein values were written back to the shared coordinate
     column, so a swap for one pass corrupted break detection in another,
     inflating material-transition splits. Fixed with a per-pass-local swap
-    dict, bringing v2's transition count into exact agreement with v1 (184 on
-    the 61-vessel network), so v1$\leftrightarrow$v2 output is bit-identical there
+    dict, bringing v2's transition count into agreement with v1 (184 on
+    the 61-vessel network)
     (\texttt{tests/test\_subdivide\_by\_material\_swap\_order.py}).
+    \item \textbf{Non-consecutive daughter nodes.} When the two nodes nearest
+    a vessel endpoint (in other vessels) are not consecutive, v0 and v1 take
+    the \emph{lower-numbered} of the two as the first daughter
+    (\texttt{true\_daughter1 = min(lowest\_index, second\_lowest\_index)}) and
+    a neighbour of the nearest node as the second. v2 took the \emph{nearest}
+    node as the first daughter, which is what the legacy comment says but not
+    what the legacy code does. The rules differ only when the second-nearest
+    node has the lower index. That occurs at 3 of the 1{,}000 branch endpoints
+    of the 500-vessel network and at none on the other six; there it changed
+    three daughter pairs and 11 adjacency lists, and through them the order
+    in which the collision-checked depth-first search visits the network. v2
+    now applies the v0/v1 rule
+    (\texttt{xcavate/core/graph.py}, \texttt{tests/test\_graph.py}). Note that
+    the v0/v1 rule can attach an endpoint to a node that is not its nearest
+    (at these three endpoints, a node 0.14--0.17\,mm away rather than one
+    0.006--0.011\,mm away); it is kept because it is what the versions used
+    for the published prints do.
+    \item \textbf{Branchpoint Condition \#2 on single-node passes.} v0 and v1
+    add the parent branch point to the end of a pass only if the pass has
+    more than one node in Condition~\#1, but have no such exclusion in
+    Condition~\#2, where a single-node pass whose node is a daughter becomes
+    \texttt{[parent, daughter, parent]}. v2 applied the exclusion in both and
+    produced \texttt{[parent, daughter]}. With the graphs made identical by
+    item~4, this still changed 3 of 2{,}903 final passes on the 500-vessel
+    network. v2 now follows v0/v1
+    (\texttt{xcavate/core/gap\_closure.py}, \texttt{tests/test\_gap\_closure.py}).
 \end{enumerate}
 
 A related fix let \texttt{classify\_passes\_by\_material} tolerate the empty
 sub-passes produced by \texttt{\_subdivide\_by\_material}, which had
 previously crashed the multimaterial path on the 61-vessel network.
 
+\subsection{The 500-vessel network before items 4--5}
+
+Up to and including v2.1.0 as first released, v2's output on the 500-vessel
+network differed from v0/v1: 79{,}145 \texttt{G1} moves (67{,}526 print
+moves) against 79{,}132 (67{,}521). Both printed the same 63{,}904 distinct
+points; the order differed from the 5{,}355th print move on. Earlier versions
+of this report attributed this to different tie-breaking between equidistant
+branch-point candidates (KD-tree in v2, brute-force loops in v0/v1). That
+attribution was wrong: no two candidates are exactly equidistant at any
+endpoint of any of the seven networks. The causes were items 4 and 5 above.
+After those changes v2's graph, its passes after depth-first search and its
+final passes on this network are the same as v1's, and so are its \texttt{G1}
+moves. Where two candidates \emph{are} exactly equidistant, the v0/v1 choice
+depends on NumPy's unstable \texttt{argsort} and cannot be reproduced in
+general; in that case v2 keeps the nearest node returned by its KD-tree.
+
+\subsection{One hundred generated networks}
+\label{sec:generated}
+
+To test more topologies than the seven networks above, 100 further networks
+were generated with svVascularize 0.0.48 through the same calls and the same
+spline exporter that its GUI uses, and run through v0, v1 and v2 at the
+settings of this section. They are two-tree forests joined by
+\texttt{forest.connect()}, with 3 to 50 vessels requested per tree (4 to 51
+vessels and 496 to 5{,}888 printed points per network), in cubes, cylinders
+and tori (a non-convex domain) of 1 to 4\,cm; 35 are multimaterial. The size
+cap is set by the cost of svVascularize's connection step; larger networks
+are covered by the seven above.
+
+\begin{table}[H]
+\centering
+\caption{Agreement on the 100 generated networks}
+\begin{tabular}{lr}
+\toprule
+\textbf{Comparison} & \textbf{Networks identical} \\
+\midrule
+v1 $\leftrightarrow$ v2, all \texttt{G1} moves, same inlet and outlet & 100 of 100 \\
+v0 $\leftrightarrow$ v1, print moves & 100 of 100 \\
+v0 $\leftrightarrow$ v1, all \texttt{G1} moves, single-material networks & 65 of 65 \\
+v0 $\leftrightarrow$ v1, all \texttt{G1} moves, multimaterial networks & 0 of 35 \\
+\midrule
+v0/v1 recognise both the inlet and the outlet in the files as exported & 4 of 100 \\
+v1 $\leftrightarrow$ v2, all \texttt{G1} moves, files as exported & 6 of 100 \\
+v2 writes the same file for both forms of the inlet/outlet file & 100 of 100 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The first block repeats the result of the seven networks: given the same
+inlet and outlet, v2 writes v1's \texttt{G1} moves in v1's order, v0 writes
+the same print moves, and v0's travel moves differ only at the multimaterial
+nozzle change.
+
+The second block is a difference in how the versions read their input, and
+it matters for the protocol's own workflow. v0 and v1 accept an inlet or
+outlet only if its coordinates are bit-for-bit equal to a point of the
+network. svVascularize writes the inlet/outlet file with 16 significant
+digits and the network file with up to 17, taken from different arrays, so
+the last digit often differs; on 96 of the 100 exported networks v0 and v1
+did not recognise the inlet, the outlet, or both. An unrecognised root is
+treated as an ordinary vessel end and wired to the two nearest nodes of
+another vessel, which changes the graph and, on 94 of those 96 networks, the
+\texttt{G1} moves. v2 matches each root to the nearest network point
+(\texttt{xcavate/io/reader.py}), recognised both roots on all 100, and writes
+the same file whether the inlet/outlet file is used as exported or with the
+network file's own digits. The 100-of-100 comparison in the first block gives
+v0 and v1 the latter form. v2 was not changed to reproduce the legacy
+behaviour here: doing so would make it mis-wire the root on files exported by
+svVascularize.
+
+Six single-tree exports were also generated. Their inlet/outlet file has an
+inlet and no outlet; v0 and v1 stop on it with
+\texttt{pandas.errors.EmptyDataError}, and v2 runs.
+
+The inputs, settings and G-code of all 106 networks are archived under
+\texttt{tests/\allowbreak{}verification\_harness/\allowbreak{}generated/}
+(about 24\,MB, xz-compressed), with a manifest of how each network was
+generated and tests that re-run v2 on every one of them and compare it with
+the archived v1 output move for move. \texttt{REPORT.md} in that directory
+has the per-network table.
+
 \subsection{Legacy-script reproducibility}
+\label{sec:legacy-patches}
 
 The two legacy scripts are vendored unmodified under
 \texttt{tests/verification\_harness/legacy\_scripts/} and invoked through
 runners (\texttt{v0\_runner.py}, \texttt{v1\_runner.py}) that apply small
-in-memory patches for typo-class crashes (a logging \texttt{KeyError}, a
-malformed \texttt{open()} filename, and an unguarded \texttt{list.remove}),
-so the 2023/2025 pipelines can run end-to-end for comparison without editing
-the historical sources. The full harness is reproducible via
+in-memory patches so the 2023/2025 pipelines can run end-to-end for
+comparison without editing the historical sources. In v0 these are a logging
+\texttt{KeyError}, a malformed \texttt{open()} filename and an unguarded
+\texttt{list.remove}; in v1, the same unguarded \texttt{list.remove} and a
+condition that wrote multimaterial pressure G-code only when custom G-code
+was enabled. The full harness is reproducible via
 \texttt{python -m tests.verification\_harness.run\_verification} followed by
-\texttt{collect\_artifacts} and \texttt{generate\_final\_report}; the current
-automated suite (\texttt{pytest tests/}) additionally locks in every fix
-above with unit, integration, regression, and stress tests.
+\texttt{collect\_artifacts} and \texttt{generate\_final\_report}. Because the
+legacy scripts take tens of minutes each on the 500-vessel network, the
+committed v0 and v1 G-code is from the sweep of 1~July 2026, and the
+committed v2 G-code was regenerated with
+\texttt{run\_verification -{}-pipelines v2} after items 4--5. The full
+per-network report is \texttt{FINAL\_REPORT.md} in
+\texttt{tests/\allowbreak{}verification\_harness/\allowbreak{}final\_report/}; the
+automated suite (\texttt{pytest tests/}) locks in every change above and
+checks that v2 still reproduces the committed G-code.
 
 
 % ===== DESIGN PATTERNS =====
@@ -960,6 +1115,14 @@ Key milestones across the development history:
 \bottomrule
 \end{longtable}
 
+The descriptions above are the commit messages as recorded. Two have since
+been superseded. Commit \texttt{350a5b6} relabelled the nozzle diameter as the
+inner diameter; that was an error and has been reverted: \texttt{nozzle\_diameter}
+is the nozzle's \emph{outer} diameter, and half of it is the collision radius.
+Commit \texttt{0fd39ef} gave the GUI's branchpoint distance threshold a
+default of 2\,mm; the default is now 0 (disabled) in the GUI as in the
+command line and Python API, matching v0 and v1, which have no such threshold.
+
 
 % ===== SUMMARY TABLE =====
 \section{Summary: Before vs After}
@@ -985,7 +1148,7 @@ Gap closure at 500 passes & $\sim$6.2 seconds & $\sim$43 ms (144$\times$ faster)
 Maximum feasible scale & $\sim$10K nodes & $>$500K nodes \\
 CLI compatibility & --- & 100\% backward compatible \\
 GUI & None & Streamlit web app \\
-Output correctness & Reference & Numerically identical (500-vessel: pass-order tiebreak only); cosmetic formatting otherwise \\
+Output correctness & Reference & Same \texttt{G1} moves on the seven verification networks at the harness settings; other lines differ in formatting \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1012,7 +1175,7 @@ The original was a single script. You ran \texttt{python xcavate.py --args} and 
 
 \subsection{Configuration Synchronization Burden}
 
-Adding a new parameter to the original meant adding one \texttt{argparse} line and one variable. In the refactored code, the same change requires updating \textbf{four files}: \texttt{config.py} (dataclass field), \texttt{cli.py} (argparse + mapping), \texttt{gui/app.py} (widget + config wiring), and potentially \texttt{pipeline.py}. This was demonstrated repeatedly during this session when adding \texttt{positive\_ink\_shift} and \texttt{branchpoint\_distance\_threshold}---each required coordinated edits across multiple files with several bugs introduced by missed synchronization points (e.g., \texttt{separate\_artven} undefined, widget key conflicts).
+Adding a new parameter to the original meant adding one \texttt{argparse} line and one variable. In the refactored code, the same change requires updating \textbf{four files}: \texttt{config.py} (dataclass field), \texttt{cli.py} (argparse + mapping), \texttt{gui/app.py} (widget + config wiring), and potentially \texttt{pipeline.py}. This was demonstrated repeatedly during development when adding \texttt{positive\_ink\_shift} and \texttt{branchpoint\_distance\_threshold}---each required coordinated edits across multiple files with several bugs introduced by missed synchronization points (e.g., \texttt{separate\_artven} undefined, widget key conflicts).
 
 \subsection{Abstraction Without Current Justification}
 
@@ -1028,7 +1191,7 @@ These abstractions anticipate future extension that may never arrive. In the mea
 
 \subsection{Output Is Not Truly Byte-Identical}
 
-Despite the equivalence guarantee, the refactored code does \emph{not} produce byte-identical output. Trailing whitespace on pass headers, trailing zeros in decimal formatting (\texttt{412.094} vs \texttt{412.0940}), and G-code comment style differences mean that \texttt{diff} will report differences. While these are cosmetic and numerically meaningless, they prevent the simplest possible verification (\texttt{diff -rq}) from returning clean. For a codebase that claims equivalence as a hard constraint, this is a gap that should have been closed.
+Although the \texttt{G1} moves match, the refactored code does \emph{not} produce byte-identical output. Trailing whitespace on pass headers, trailing zeros in decimal formatting (\texttt{412.094} vs \texttt{412.0940}), and G-code comment style differences mean that \texttt{diff} will report differences. While these are cosmetic and numerically meaningless, they prevent the simplest possible verification (\texttt{diff -rq}) from returning clean. For a codebase whose design goal is to reproduce the original's toolpath, this is a gap that should have been closed; it is also why the comparison has to be made on parsed \texttt{G1} moves.
 
 \subsection{GUI State Management Is Fragile}
 
@@ -1065,13 +1228,13 @@ The refactoring solved real problems (crashes, performance, duplication), but it
 The refactoring of X-CAVATE from a monolithic script to a modular package was guided by three questions applied to every change:
 
 \begin{enumerate}[leftmargin=2em]
-    \item \textbf{Is the work produced equivalent to the original code?} Yes, with one documented exception. With default settings, v2's output is numerically and functionally identical to the v1 monolith on six of seven verification networks (cosmetic formatting differences only); on the 500-vessel network a branchpoint tiebreak yields a different pass order (same geometry and total path). An optional pass reordering feature (disabled by default) can further minimize nozzle travel. No mathematical or algorithmic logic was altered.
+    \item \textbf{Is the work produced equivalent to the original code?} On what was tested, yes. At the harness settings (v2's defaults with feed rates in mm/s), v2 writes the same \texttt{G1} moves as the v1 monolith, in the same order, on all seven verification networks, and the same print moves as v0. Reaching that required five changes to v2 after the initial port (Section~\ref{sec:v2-changes}). v2's default feed-rate unit (mm/min) differs from v1's (mm/s), and its optional features (branchpoint distance threshold, pass reordering, collision-safe ordering, automatic gap extension) change the output when enabled.
 
     \item \textbf{Is each performance improvement necessary or cosmetic?} Every optimization addresses a concrete, measurable problem: crashes on real data (recursive DFS), hours-long runtimes at scale (gap closure $O(P^2N)$), or maintenance burden that blocks development (6-way code duplication). No change was made for aesthetic reasons alone.
 
     \item \textbf{Who does this benefit?} Performance and robustness fixes (DFS, gap closure, KD-tree) benefit end users directly. Structural changes (modularity, tests, deduplication) benefit code maintenance and future development. New features (GUI, calibration, pass reordering) provide capabilities that did not exist before.
 \end{enumerate}
 
-The fundamental equivalence guarantee holds with one documented exception: with default settings, v2's output is numerically and functionally identical to the v1 monolith on six of seven verification networks (cosmetic formatting only), differing on the 500-vessel case solely in pass order via a branchpoint tiebreak. This has been verified through a three-way (v0/v1/v2), seven-network G-code comparison harness, function-by-function unit testing, and 117 automated regression tests.
+The equivalence claim is limited to what was tested: seven networks, pressure-printer G-code, \texttt{G1} moves, at the settings given in Section~\ref{sec:verification}. Within that scope v1 and v2 agree on every network, as verified by the three-way (v0/v1/v2) comparison harness, function-by-function unit testing, and the automated regression suite.
 
 \end{document}

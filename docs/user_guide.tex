@@ -282,7 +282,7 @@ the Custom G-code toggle is enabled):
 \gui{Pipeline}               & Run button, 7-step progress bar, 3D visualizations, download buttons \\
 \gui{Custom G-code}          & Tabbed template editor for header, extrusion, pressure, and dwell G-code snippets (visible only when enabled) \\
 \gui{Print Instructions}     & Step-by-step positioning and printing guidance for SM and MM modes \\
-\gui{Calibration}            & Compute volumetric flow rate ($Q$) from calibration filaments and validate measured diameters against targets \\
+\gui{Pressure Calibration}   & Compute volumetric flow rate ($Q$) from calibration filaments and validate measured diameters against targets. Shown for the Pressure and Aerotech printer types; with Positive Ink it is replaced by \gui{Extrusion Calibration} \\
 \bottomrule
 \end{tabularx}
 
@@ -297,15 +297,18 @@ The top of the sidebar contains two file uploaders:
 \toprule
 \textbf{Widget} & \textbf{Accepted type} & \textbf{Description} \\
 \midrule
-\gui{Network file} & \code{.txt} & Vascular network coordinates exported from SimVascular. Each vessel has a header line followed by coordinate rows (x, y, z in cm, plus optional radius and arterial/venous flag columns). \\
+\gui{Network file} & \code{.txt} & Vascular network coordinates exported from svVascularize. Each vessel has a header line followed by coordinate rows (x, y, z, in cm by default, plus optional radius and arterial/venous flag columns). \\
 \gui{Inlet / Outlet file} & \code{.txt} & Text file identifying inlet and outlet node coordinates. Each section starts with the keyword \code{inlet} or \code{outlet}, followed by (x, y, z) triplets. \\
 \bottomrule
 \end{tabularx}
 
 \begin{warnbox}
 Both files must be uploaded before the \btn{Run X-CAVATE} button becomes active.
-Coordinates in the network file must be in \textbf{centimeters} --- X-CAVATE
-converts to millimeters internally.
+By default X-CAVATE reads the coordinates of both files as \textbf{centimeters}
+and converts them to millimeters, so svVascularize output can be uploaded
+directly. If your files are already in millimeters, set
+\gui{Unit conversion factor} to 1 in the \gui{Geometry} section
+(Section~\ref{sec:units}); otherwise the network will be ten times too large.
 \end{warnbox}
 
 \subsection{Network File Format}
@@ -324,7 +327,7 @@ Vessel: 1, Number of Points: 100
 \toprule
 \textbf{Column} & \textbf{Required} & \textbf{Description} \\
 \midrule
-1--3 & Yes & x, y, z coordinates (cm) \\
+1--3 & Yes & x, y, z coordinates (cm by default; see Section~\ref{sec:units}) \\
 4    & No  & Vessel radius (needed for speed calculation) \\
 5    & No  & Arterial/venous flag: 0 = venous, nonzero = arterial (needed for multimaterial) \\
 \bottomrule
@@ -341,7 +344,35 @@ outlet
 50.00, 0.00, 26.54
 \end{lstlisting}
 
-Coordinates are matched to the nearest network point automatically.
+Coordinates are matched to the nearest network point automatically. The
+inlet/outlet file must use the same length unit as the network file.
+
+\subsection{Units}
+\label{sec:units}
+
+\begin{tabularx}{\textwidth}{L{5.2cm} L{3cm} X}
+\toprule
+\textbf{Quantity} & \textbf{Unit} & \textbf{Setting} \\
+\midrule
+Input coordinates and radii (network and inlet/outlet files) & cm by default &
+\gui{Unit conversion factor} (\gui{Geometry} section; CLI \code{-{}-convert\_factor}).
+Every input value is multiplied by this factor. 10 = input in cm (default;
+svVascularize output), 1 = input already in mm. \\
+Internal geometry; nozzle, container, tolerance and offset values & mm & --- \\
+Print, jog and lift speeds as entered & mm/s & --- \\
+Feed rates (\code{F}) written to the G-code & mm/min by default; mm/s for the Aerotech printer type &
+\gui{G-code speed unit} (CLI \code{-{}-speed\_unit mm/min} or \code{mm/s}). \\
+Volumetric flow rate & mm\textsuperscript{3}/s & \gui{Flow} \\
+Multimaterial pressures & psi & \gui{Resting pressure}, \gui{Active pressure} \\
+\bottomrule
+\end{tabularx}
+
+\begin{warnbox}
+Check which feed-rate unit your motion controller expects before printing: a
+number read as mm/s is 60 times faster than the same number read as mm/min.
+X-CAVATE v0 and v1 wrote feed rates in mm/s; this version writes mm/min unless
+\gui{G-code speed unit} is set to mm/s.
+\end{warnbox}
 
 % ===================================================================
 \section{Sidebar: Required Parameters}
@@ -360,11 +391,12 @@ every run.
 \textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Description} \\
 \midrule
 \endhead
-\gui{Nozzle diameter} (mm) & float & 0.5 & Outer diameter of the print nozzle. \\
+\gui{Nozzle diameter} (mm) & float & 0.5 & \textbf{Outer} diameter of the print nozzle. Half of this value is the collision radius used when ordering the print passes. For a stepped or nested nozzle, enter the largest outer diameter that will be submerged in the bath. \\
 \gui{Container height} (mm) & float & 10.0 & Height of the print container. \\
 \gui{Decimal places} & int & 3 & Number of decimal places for output coordinate rounding. \\
 \gui{Amount up} (mm) & float & 10.0 & Distance to raise the nozzle above the container between passes. \\
 \gui{Printer type} & select & Pressure & Hardware target: Pressure (pneumatic extrusion), Positive Ink (displacement pump), or Aerotech (6-axis motion controller). \\
+\gui{G-code speed unit} & select & mm/min & Unit of the feed rates (\code{F}) written to the G-code: mm/min or mm/s. Defaults to mm/s when the printer type is Aerotech. Speeds are always entered in mm/s (Section~\ref{sec:units}). \\
 \gui{Multimaterial} & toggle & Off & Enable two-nozzle arterial/venous printing. Requires a 5-column input file (x, y, z, radius, arterial/venous flag). \\
 \bottomrule
 \end{longtable}
@@ -384,10 +416,23 @@ section header to reveal or hide its contents.
 \toprule
 \textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Description} \\
 \midrule
-\gui{Enable tolerance} & toggle & Off & When on, nodes within the tolerance distance are allowed in the same pass even if one geometrically blocks the other. \\
-\gui{Tolerance} & float & 0.0 & Tolerance distance (mm). 0 means none. \\
+\gui{Enable tolerance} & toggle & Off & Apply the collision tolerance below. \\
+\gui{Tolerance} & float & 0.0 & Collision tolerance (mm): a 3-D (straight-line) distance threshold between two nodes. Used only when \gui{Enable tolerance} is on. 0 means none. \\
 \bottomrule
 \end{tabularx}
+
+Collision avoidance works on nodes. A node cannot be printed while an
+unprinted node lies below it within the nozzle radius (half the
+\gui{Nozzle diameter}) in XY, because the nozzle would later have to pass
+through the ink deposited at the upper node. With tolerancing enabled, such a
+blocking node is ignored if its straight-line (3-D) distance to the node being
+printed is less than the \gui{Tolerance}.
+
+The tolerance is therefore a distance between two nodes, in mm. It is not a
+diameter, it does not replace the nozzle diameter, and it does not need to be
+smaller than the nozzle radius: 0.5~mm with a 0.65~mm outer-diameter nozzle
+(radius 0.325~mm) is a valid setting. On the command line the equivalent is
+\code{-{}-tolerance\_flag 1 -{}-tolerance 0.5}.
 
 % --- 5.2 Print Settings ---
 \subsection{Print Settings}
@@ -403,12 +448,13 @@ section header to reveal or hide its contents.
 \gui{Initial lift} (mm) & float & 0.5 & Height the nozzle lifts after finishing a pass before traveling. \\
 \gui{Dwell start} (s) & float & 0.08 & Pause after starting extrusion before nozzle movement. \textit{Aerotech only.} \\
 \gui{Dwell end} (s) & float & 0.08 & Pause after nozzle stops before extrusion off. \textit{Aerotech only.} \\
+\gui{Use Automation1 binary} & toggle & On & Wrap the G-code in an Aerotech Automation1 program. \textit{Aerotech only.} \\
 \bottomrule
 \end{tabularx}
 
 \begin{infobox}
-The \gui{Dwell start} and \gui{Dwell end} fields only appear when
-the printer type is set to \textbf{Aerotech}.
+The \gui{Dwell start}, \gui{Dwell end} and \gui{Use Automation1 binary} fields
+only appear when the printer type is set to \textbf{Aerotech}.
 \end{infobox}
 
 % --- 5.3 Geometry ---
@@ -420,6 +466,7 @@ the printer type is set to \textbf{Aerotech}.
 \midrule
 \gui{Container X} (mm) & float & 50.0 & Width of the print container. Used for centering instructions. \\
 \gui{Container Y} (mm) & float & 50.0 & Depth of the print container. Used for centering instructions. \\
+\gui{Unit conversion factor} & float & 10.0 & Multiplier applied to all input coordinates. 10 = input in cm (svVascularize output; default), 1 = input already in mm. \\
 \gui{Scale factor} & float & 1.0 & Multiplier applied to all coordinates after unit conversion. \\
 \gui{Top padding} (mm) & float & 0.0 & Extra clearance above the highest network point for safe nozzle retraction. \\
 \bottomrule
@@ -447,7 +494,8 @@ These settings are relevant when the \gui{Multimaterial} toggle is enabled.
 \textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Description} \\
 \midrule
 \gui{Offset X} (mm) & float & 103.0 & Horizontal distance between the two printheads. \\
-\gui{Offset Y} (mm) & float & 0.5 & Vertical fine-tuning offset between printheads. \\
+\gui{Offset Y} (mm) & float & 0.5 & Fine-tuning offset between printheads in Y. \\
+\gui{Offset Z} (mm) & float & 0.0 & Height offset between the two nozzle tips, applied at nozzle switches. \\
 \gui{Front nozzle} & int & 1 & 1 = venous nozzle in front, 2 = venous nozzle behind. \\
 \gui{Printhead 1 name} & text & Aa & Axis designation for the arterial printhead in G-code. \\
 \gui{Printhead 2 name} & text & Ab & Axis designation for the venous printhead in G-code. \\
@@ -469,7 +517,8 @@ These settings are relevant when the \gui{Multimaterial} toggle is enabled.
 \gui{Use radii} & toggle & Off & Use per-node vessel radii instead of a fixed diameter. \\
 \gui{Diameter} (mm) & float & 1.0 & Fixed vessel diameter for extrusion calculations. \\
 \gui{Syringe diameter} (mm) & float & 1.0 & Inner diameter of the syringe barrel. \\
-\gui{Factor} & float & 1.0 & Scaling multiplier for computed extrusion amounts. \\
+\gui{Factor (f)} & float & 1.0 & Scaling multiplier for computed extrusion amounts. \\
+\gui{Shift (s, mm)} & float & 0.0 & Radius shift from the positive-displacement calibration. \\
 \gui{Separate arterial/venous} & toggle & Off & Set different start/end displacements per material. \\
 \bottomrule
 \end{tabularx}
@@ -506,15 +555,21 @@ When \gui{Separate arterial/venous} is \textbf{on}, four fields appear instead:
 \textbf{Parameter} & \textbf{Type} & \textbf{Default} & \textbf{Description} \\
 \midrule
 \gui{Custom G-code} & toggle & Off & Enable to provide custom G-code templates (reveals the Custom G-code tab). \\
-\gui{Pathfinding algorithm} & select & DFS & DFS: modified depth-first search with KD-tree collision detection. \\
 \gui{Overlap nodes} & int & 0 & Number of nodes to retrace at pass boundaries to bridge small gaps. \\
-\gui{Overlap algorithm} & select & Retrace & ``Retrace'' scans all previous passes for shared nodes and retraces backwards to add overlap. \\
 \gui{Generate plots} & toggle & On & Create interactive 3D HTML visualizations. \\
 \gui{Speed calculation} & toggle & Off & Compute per-node print speed from vessel radius and flow rate. \\
 \gui{Gap closure (SM)} & toggle & Off & Load gap extension files for SM prints. When on, shows file uploaders for pass indices and deltas. \\
 \gui{Gap closure (MM)} & toggle & Off & Load gap extension files for MM prints. When on, shows file uploaders for pass indices and deltas. \\
+\gui{Branchpoint distance threshold} (mm) & float & 0.0 & Prevents false branches between vessels that pass close to each other: a vessel endpoint farther than this distance from the nearest other vessel is not connected to it. 0 disables the check (every endpoint that is not an inlet or outlet is connected, as in X-CAVATE v0 and v1). A good starting value when needed is twice the nozzle diameter. \\
+\gui{Collision-safe pass order} & toggle & Off & Split passes wherever the nozzle would otherwise descend through ink already deposited. Off by default because it changes the G-code relative to X-CAVATE v0 and v1. \\
+\gui{Reorder passes for minimal travel} & toggle & Off & Reorder the finished passes (nearest neighbor) to shorten nozzle travel. Off by default to preserve the original pass order. \\
+\gui{Auto gap extension} (mm) & float & 0.0 & Extend each pass beyond its last node by this distance, in the direction of travel. 0 disables it. \\
 \bottomrule
 \end{tabularx}
+
+The pathfinding algorithm (a modified depth-first search with KD-tree collision
+detection) and the overlap method (retracing the previously printed pass) are
+fixed and have no GUI control.
 
 % ===================================================================
 \section{Pipeline Tab}
@@ -714,9 +769,15 @@ have completed a successful pipeline run.
 \label{sec:calibration}
 % ===================================================================
 
-The \gui{Calibration} tab provides two features: computing the volumetric flow
+The \gui{Pressure Calibration} tab (shown when the printer type is Pressure or
+Aerotech) provides two features: computing the volumetric flow
 rate~($Q$) from calibration measurements and validating measured filament
 diameters against target values.
+
+When the printer type is Positive Ink, this tab is replaced by
+\gui{Extrusion Calibration}: print test lines at known intended radii, enter
+the intended and measured radii, and the tab fits the \gui{Factor (f)} and
+\gui{Shift (s, mm)} used in the \gui{Positive Ink Displacement} section.
 
 \subsection{Compute Volumetric Flow Rate (Q)}
 
@@ -808,14 +869,17 @@ outputs/
   graph/
     graph.txt               # Adjacency graph
     special_nodes.txt       # Branchpoints, endpoints, inlets, outlets
-    SM_x_coords.txt         # Single-material x coordinates per pass
-    SM_y_coords.txt         # Single-material y coordinates per pass
-    SM_z_coords.txt         # Single-material z coordinates per pass
-    SM_combined.txt         # Combined xyz per pass
-    MM_x_coords.txt         # Multimaterial x coordinates (if enabled)
-    MM_y_coords.txt         # Multimaterial y coordinates (if enabled)
-    MM_z_coords.txt         # Multimaterial z coordinates (if enabled)
-    MM_combined.txt         # Multimaterial combined xyz (if enabled)
+    x_coordinates_SM.txt    # Single-material x coordinates per pass
+    y_coordinates_SM.txt    # Single-material y coordinates per pass
+    z_coordinates_SM.txt    # Single-material z coordinates per pass
+    all_coordinates_SM.txt  # Combined coordinates per pass
+    radii_list_SM.txt       # Radius per node (input has a radius column)
+    printspeed_list_SM.txt  # Print speed per node (speed calculation on)
+    vesseltype_list_SM.txt  # Arterial/venous flag per node (5-column input)
+    x_coordinates_MM.txt    # Multimaterial x coordinates (if enabled)
+    y_coordinates_MM.txt    # Multimaterial y coordinates (if enabled)
+    z_coordinates_MM.txt    # Multimaterial z coordinates (if enabled)
+    all_coordinates_MM.txt  # Multimaterial combined coordinates (if enabled)
   gcode/
     gcode_SM_pressure.txt   # Single-material G-code
     gcode_MM_pressure.txt   # Multimaterial G-code (if enabled)
@@ -833,7 +897,7 @@ The G-code filename suffix matches your selected printer type:
 
 \subsection{File Descriptions}
 
-\begin{xltabular}{\textwidth}{L{4cm} L{2cm} X}
+\begin{xltabular}{\textwidth}{L{4.7cm} L{1.9cm} X}
 \toprule
 \textbf{File} & \textbf{Directory} & \textbf{Description} \\
 \midrule
@@ -844,11 +908,14 @@ The G-code filename suffix matches your selected printer type:
 \endhead
 \code{graph.txt} & \code{graph/} & Full adjacency graph of the interpolated network. \\
 \code{special\_nodes.txt} & \code{graph/} & Identified branchpoints, endpoints, inlets, and outlets. \\
-\code{SM\_x\_coords.txt} & \code{graph/} & X-coordinates for each SM print pass, one pass per line. \\
-\code{SM\_y\_coords.txt} & \code{graph/} & Y-coordinates for each SM print pass. \\
-\code{SM\_z\_coords.txt} & \code{graph/} & Z-coordinates for each SM print pass. \\
-\code{SM\_combined.txt} & \code{graph/} & Combined (x, y, z) coordinates per SM pass. \\
-\code{MM\_*.txt} & \code{graph/} & Multimaterial equivalents of the above (if enabled). \\
+\code{x\_coordinates\_SM.txt} & \code{graph/} & X-coordinates of each SM print pass. \\
+\code{y\_coordinates\_SM.txt} & \code{graph/} & Y-coordinates of each SM print pass. \\
+\code{z\_coordinates\_SM.txt} & \code{graph/} & Z-coordinates of each SM print pass. \\
+\code{all\_coordinates\_SM.txt} & \code{graph/} & Combined coordinates per SM pass. \\
+\code{radii\_list\_SM.txt} & \code{graph/} & Vessel radius at each node (written when the input has a radius column). \\
+\code{printspeed\_list\_SM.txt} & \code{graph/} & Print speed at each node (written when speed calculation is on). \\
+\code{vesseltype\_list\_SM.txt} & \code{graph/} & Arterial/venous flag at each node (written for 5-column input). \\
+\code{*\_MM.txt} & \code{graph/} & Multimaterial equivalents of the above (if enabled). \\
 \code{gcode\_SM\_*.txt} & \code{gcode/} & Single-material G-code for the selected printer type. \\
 \code{gcode\_MM\_*.txt} & \code{gcode/} & Multimaterial G-code (if enabled). \\
 \code{network\_original.html} & \code{plots/} & Interactive 3D visualization of the original vascular network. \\
@@ -857,6 +924,142 @@ The G-code filename suffix matches your selected printer type:
 \code{changelog.txt} & root & Log of all gap closure operations performed. \\
 \bottomrule
 \end{xltabular}
+
+
+% ===================================================================
+\section{Command-Line and Python API Reference}
+\label{sec:cli-api}
+% ===================================================================
+
+Everything the GUI does can also be run from the command line with the
+\code{xcavate} command (equivalently \code{python -m xcavate}), or from Python
+by importing the \code{xcavate} package. The table lists every command-line
+flag of this version with its default. Flags marked \emph{required} must be
+given on the command line. The \code{XcavateConfig} field used by the Python
+API has the same name as the flag, with three exceptions: \code{-{}-plots} is
+\code{generate\_plots}, \code{-{}-custom} is \code{custom\_gcode}, and the
+\code{-{}-positiveInk\_*} flags are \code{positive\_ink\_*}. In the Python API
+only \code{network\_file}, \code{inletoutlet\_file}, \code{nozzle\_diameter},
+\code{container\_height} and \code{num\_decimals} are required.
+
+\begin{lstlisting}
+xcavate \
+  --network_file inputs/network.txt \
+  --inletoutlet_file inputs/inletoutlet.txt \
+  --nozzle_diameter 0.65 --container_height 50 --num_decimals 3 \
+  --amount_up 10 --printer_type 0 --multimaterial 0 \
+  --tolerance_flag 1 --tolerance 0.5 \
+  --speed_calc 0 --plots 1 --downsample 0 --custom 0
+\end{lstlisting}
+
+The example reads a network in centimeters (the default, as exported by
+svVascularize). Add \code{-{}-convert\_factor 1} for a file already in
+millimeters, and \code{-{}-speed\_unit mm/s} if your controller expects feed
+rates in mm/s.
+
+\begin{lstlisting}
+from xcavate.config import XcavateConfig
+from xcavate.pipeline import run_xcavate
+
+config = XcavateConfig(
+    network_file="inputs/network.txt",
+    inletoutlet_file="inputs/inletoutlet.txt",
+    nozzle_diameter=0.65,      # outer diameter, mm
+    container_height=50.0,
+    num_decimals=3,
+    tolerance_flag=True, tolerance=0.5,
+)
+result = run_xcavate(config)
+\end{lstlisting}
+
+{\small
+\begin{xltabular}{\textwidth}{L{4.6cm} L{1.6cm} X}
+\toprule
+\textbf{CLI flag} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{CLI flag} & \textbf{Default} & \textbf{Description} \\
+\midrule
+\endhead
+\code{-{}-network\_\allowbreak{}file} & required & Path to .txt file containing network coordinates \\
+\code{-{}-inletoutlet\_\allowbreak{}file} & required & Path to .txt file containing inlet and outlet coordinates \\
+\code{-{}-multimaterial} & required & Multimaterial? (1=yes, 0=no) \\
+\code{-{}-tolerance\_\allowbreak{}flag} & required & Apply the collision tolerance given by \code{-{}-tolerance}? (1=yes, 0=no) \\
+\code{-{}-tolerance} & 0 & Collision tolerance (mm), used only with \code{-{}-tolerance\_flag 1}. A 3-D (straight-line) distance threshold: an unprinted node below a candidate node, within the nozzle radius in XY, normally blocks it; the blocking node is ignored if its 3-D distance to the candidate is less than this value. Not a diameter, and it need not be smaller than the nozzle radius. 0 = none. \\
+\code{-{}-nozzle\_\allowbreak{}diameter} & required & Outer diameter of nozzle (mm). Half of this value is the collision radius. For a stepped or nested nozzle, enter the largest outer diameter that will be submerged in the bath. \\
+\code{-{}-container\_\allowbreak{}height} & required & Height of print container (mm) \\
+\code{-{}-num\_\allowbreak{}decimals} & required & Number of decimal places for rounding output values \\
+\code{-{}-speed\_\allowbreak{}calc} & required & Compute print speeds for changing radii? (1=yes, 0=no) \\
+\code{-{}-plots} & required & Generate plots? (1=yes, 0=no) \\
+\code{-{}-downsample} & required & Downsample network at end? (1=yes, 0=no) \\
+\code{-{}-custom} & required & Providing custom G-code? (1=yes, 0=no) \\
+\code{-{}-printer\_\allowbreak{}type} & required & Type of printer: 0=Pressure, 1=Positive Ink, 2=Aerotech \\
+\code{-{}-speed\_\allowbreak{}unit} & mm/min & G-code feedrate unit: mm/min (default) or mm/s (Aerotech) \\
+\code{-{}-automation1} & 0 & Automation1 Aerotech program wrapper (1=yes, 0=no) \\
+\code{-{}-container\_\allowbreak{}x} & 50 & Container x-dimension (mm) \\
+\code{-{}-container\_\allowbreak{}y} & 50 & Container y-dimension (mm) \\
+\code{-{}-convert\_\allowbreak{}factor} & 10.0 & Input-unit multiplier applied to all coordinates: 10 = input in cm (svVascularize output; default), 1 = input already in mm \\
+\code{-{}-scale\_\allowbreak{}factor} & 1 & Network scale factor \\
+\code{-{}-top\_\allowbreak{}padding} & 0 & Padding above network (mm) \\
+\code{-{}-downsample\_\allowbreak{}factor} & 1 & Downsample factor \\
+\code{-{}-flow} & 0.1609 & Volumetric flow rate (mm\textasciicircum{}3/s) \\
+\code{-{}-print\_\allowbreak{}speed} & 1 & Print speed (mm/s) \\
+\code{-{}-jog\_\allowbreak{}speed} & 5 & Jog speed (mm/s) \\
+\code{-{}-jog\_\allowbreak{}speed\_\allowbreak{}lift} & 0.25 & Z-lift jog speed (mm/s) \\
+\code{-{}-initial\_\allowbreak{}lift} & 0.5 & Initial lift distance (mm) \\
+\code{-{}-jog\_\allowbreak{}translation} & 10 & Jog speed between nozzles (mm/s) \\
+\code{-{}-dwell\_\allowbreak{}start} & 0.08 & Dwell at start (s) \\
+\code{-{}-dwell\_\allowbreak{}end} & 0.08 & Dwell at end (s) \\
+\code{-{}-amount\_\allowbreak{}up} & required & Z-raise above container for nozzle switches (mm) \\
+\code{-{}-offset\_\allowbreak{}x} & 103 & Printhead x-offset (mm) \\
+\code{-{}-offset\_\allowbreak{}y} & 0.5 & Printhead y-offset (mm) \\
+\code{-{}-offset\_\allowbreak{}z} & 0.0 & Printhead z-offset (mm) \\
+\code{-{}-front\_\allowbreak{}nozzle} & 1 & 1 if venous nozzle in front, 2 if behind \\
+\code{-{}-printhead\_\allowbreak{}1} & Aa & Arterial printhead name \\
+\code{-{}-printhead\_\allowbreak{}2} & Ab & Venous printhead name \\
+\code{-{}-axis\_\allowbreak{}1} & A & Arterial z-axis name \\
+\code{-{}-axis\_\allowbreak{}2} & B & Venous z-axis name \\
+\code{-{}-resting\_\allowbreak{}pressure} & 0 & Resting pressure (psi) \\
+\code{-{}-active\_\allowbreak{}pressure} & 5 & Active pressure (psi) \\
+\code{-{}-num\_\allowbreak{}overlap} & 0 & Overlap nodes \\
+\code{-{}-overlap\_\allowbreak{}algorithm} & retrace & Overlap algorithm: 'retrace' (original) \\
+\code{-{}-close\_\allowbreak{}sm} & 0 & Gap closure file for single material? (1=yes, 0=no) \\
+\code{-{}-close\_\allowbreak{}mm} & 0 & Gap closure file for multimaterial? (1=yes, 0=no) \\
+\code{-{}-positiveInk\_\allowbreak{}start} & 0 & Plunger displacement at the start of each pass (mm). \\
+\code{-{}-positiveInk\_\allowbreak{}end} & 0 & Plunger displacement at the end of each pass (mm; negative retracts). \\
+\code{-{}-positiveInk\_\allowbreak{}radii} & 0 & Use per-node vessel radii instead of a fixed diameter? (1=yes, 0=no) \\
+\code{-{}-positiveInk\_\allowbreak{}diam} & 1 & Fixed vessel (filament) diameter for extrusion calculations (mm). \\
+\code{-{}-positiveInk\_\allowbreak{}syringe\_\allowbreak{}diam} & 1 & Inner diameter of the syringe barrel (mm). \\
+\code{-{}-positiveInk\_\allowbreak{}factor} & 1 & Multiplier for computed extrusion amounts. \\
+\code{-{}-positiveInk\_\allowbreak{}shift} & 0 & Radius shift (mm) from PDP calibration \\
+\code{-{}-positiveInk\_\allowbreak{}start\_\allowbreak{}arterial} & 0 & Start displacement, arterial syringe (mm). \\
+\code{-{}-positiveInk\_\allowbreak{}start\_\allowbreak{}venous} & 0 & Start displacement, venous syringe (mm). \\
+\code{-{}-positiveInk\_\allowbreak{}end\_\allowbreak{}arterial} & 0 & End displacement, arterial syringe (mm). \\
+\code{-{}-positiveInk\_\allowbreak{}end\_\allowbreak{}venous} & 0 & End displacement, venous syringe (mm). \\
+\code{-{}-algorithm} & dfs & Pathfinding algorithm (default: dfs) \\
+\code{-{}-output\_\allowbreak{}dir} & outputs & Output directory (default: outputs) \\
+\code{-{}-collision\_\allowbreak{}safe\_\allowbreak{}order} & 0 & Split passes so the nozzle never descends through printed ink (1=yes, 0=no). Off by default: it changes the emitted G-code relative to the published protocol. \\
+\code{-{}-reorder\_\allowbreak{}passes} & 0 & Reorder passes for minimal nozzle travel (1=yes, 0=no) \\
+\code{-{}-gap\_\allowbreak{}extension\_\allowbreak{}size} & 0.0 & Auto-extend each pass endpoint by this distance (mm) in the tangent direction. 0 = disabled. \\
+\code{-{}-branchpoint\_\allowbreak{}distance\_\allowbreak{}threshold} & 0 & Prevents false branches between vessels that pass close to each other. Good starting value: 2x nozzle diameter. 0 = disabled (default) \\
+\bottomrule
+\end{xltabular}
+}
+
+Notes: \code{-{}-automation1} defaults to 0 on the command line, while the
+\code{XcavateConfig} field defaults to \code{True} and the GUI toggle (shown
+for the Aerotech printer type) defaults to on. With
+\code{-{}-printer\_type 2} (Aerotech) the command line always writes feed
+rates in mm/s. In the API, the on/off flags are booleans and
+\code{printer\_type}, \code{speed\_unit}, \code{algorithm} and
+\code{overlap\_algorithm} are enums from \code{xcavate.config}.
+
+Flow-rate calibration and calibration validation are available in the GUI
+(Section~\ref{sec:calibration}) and as the functions
+\code{compute\_flow\_rate} and \code{validate\_calibration} in
+\code{xcavate.core.calibration}. This version has no standalone
+\code{calibration.py} or \code{calibration\_validation.py} scripts.
 
 % ===================================================================
 \section{Troubleshooting}
