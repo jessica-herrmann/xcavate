@@ -184,6 +184,9 @@ def build(manifest: dict, results: dict, diagnoses: dict) -> str:
         f"For {s['verify_reruns']} of the networks whose roots v1 recognised as exported, v1 was "
         f"re-run on the `exact` variant as a check; it wrote the same file in "
         f"{s['verify_reruns_same']} of {s['verify_reruns']}.", "",
+        "Edge coverage, the collision-rule check, nozzle assignment and G-code differences for "
+        "these networks and the seven original ones are summarised in one table in "
+        "[`CROSS_VERSION_TABLE.md`](CROSS_VERSION_TABLE.md).", "",
     ]
 
     # --- disagreements ---

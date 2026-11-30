@@ -3,7 +3,10 @@
 One hundred vascular networks generated with svVascularize, run through
 X-CAVATE v0, v1 and v2, with the inputs, the settings and the outputs archived
 so the comparison can be re-checked without svVascularize and without the
-legacy scripts. Results: [`REPORT.md`](REPORT.md).
+legacy scripts. Results: [`REPORT.md`](REPORT.md). One-table summary across
+versions (edge coverage, collision-rule check, nozzle assignment, G-code
+differences), including the seven original verification networks:
+[`CROSS_VERSION_TABLE.md`](CROSS_VERSION_TABLE.md).
 
 ## What is here
 
@@ -20,7 +23,10 @@ legacy scripts. Results: [`REPORT.md`](REPORT.md).
 | `sweep_results.json` | Settings, environment, and per network: status, runtime, move counts, path lengths and pairwise comparisons. |
 | `expected/<id>/*.gcode.xz` | The G-code each pipeline wrote (xz-compressed). `sweep_results.json` → `archive` maps each run to its file; byte-identical outputs are stored once. |
 | `build_report.py` → `REPORT.md` | Headline, distribution, disagreements, per-network table. |
+| `cross_version.py` | Checks made on a pipeline's final G-code: deposition passes, collision rule, edge coverage, nozzle assignment. |
+| `build_cross_version_table.py` → `CROSS_VERSION_TABLE.md`, `cross_version_table.json` | The cross-version table and its per-network values. |
 | `test_generated_networks.py` | The tests (three tiers, below). |
+| `test_cross_version.py` | Tests of the checks in `cross_version.py` and of the committed table. |
 | `work/` | Scratch, gitignored. |
 
 Network ids `g001`…`g100` are the comparison set (two trees, connected, one
@@ -92,6 +98,8 @@ python -m tests.verification_harness.generated.build_manifest
 python -m tests.verification_harness.generated.sweep --jobs 4
 # 4. report
 python -m tests.verification_harness.generated.build_report
+# 5. cross-version table (also runs v2 with --collision_safe_order 1)
+python -m tests.verification_harness.generated.build_cross_version_table --collision-safe
 ```
 
 `generate_networks.py` and `sweep.py` resume if interrupted. A network whose

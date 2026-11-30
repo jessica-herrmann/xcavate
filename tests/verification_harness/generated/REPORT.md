@@ -47,6 +47,8 @@ Competition between trees was on for 20 networks; 12 used the Catmull-Rom connec
 
 For 4 of the networks whose roots v1 recognised as exported, v1 was re-run on the `exact` variant as a check; it wrote the same file in 4 of 4.
 
+Edge coverage, the collision-rule check, nozzle assignment and G-code differences for these networks and the seven original ones are summarised in one table in [`CROSS_VERSION_TABLE.md`](CROSS_VERSION_TABLE.md).
+
 ## Disagreements and failures
 
 None beyond the three classes below: no network shows a v1-v2 difference once both are given the same inlet and outlet, no v0-v1 difference in print moves, and no pipeline failed on a connected network.
