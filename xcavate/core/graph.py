@@ -311,10 +311,18 @@ def _find_branchpoints(
             lowest = other_indices[0]
             second_lowest = other_indices[1]
 
-            # Handle non-consecutive daughters (SimVascular sampling artifact)
+            # Handle non-consecutive daughters (SimVascular sampling artifact).
+            # The v0/v1 rule (lower-numbered node becomes daughter 1) is
+            # applied when the two nearest distances are distinct, which is
+            # when the v0/v1 result is well defined.  If they are exactly
+            # equal, v0/v1's choice of "nearest" depends on NumPy's unstable
+            # argsort, so there is nothing to reproduce and the nearest node
+            # as returned by the KD-tree is kept as daughter 1.
             if abs(lowest - second_lowest) != 1:
+                distinct = other_dists[1] > other_dists[0]
                 lowest, second_lowest = _resolve_nonconsecutive(
-                    points, endpoint, lowest
+                    points, endpoint, lowest,
+                    second_lowest if distinct else None,
                 )
 
             branch_dict[endpoint] = [lowest, second_lowest]
@@ -370,13 +378,29 @@ def _resolve_nonconsecutive(
     points: NDArray[np.floating],
     endpoint: int,
     closest_node: int,
+    second_closest_node: int | None = None,
 ) -> Tuple[int, int]:
     """Resolve non-consecutive daughter indices.
 
-    When the two nearest nodes in another vessel are not sequential
-    (``abs(d1 - d2) != 1``), this function picks the closest of the pair
-    as *daughter1* and checks its two immediate neighbours
-    (``closest_node +/- 1``) to find the true second daughter.
+    Called when the two nearest nodes in other vessels are not sequential
+    (``abs(d1 - d2) != 1``).  This reproduces the rule of X-CAVATE v0 and v1
+    (``xcavate_Science.py`` / ``xcavate_11_30_25.py``, "Handle any artifacts
+    from SimVascular sampling rate") exactly:
+
+    * *daughter1* is the **lower-numbered** of the two nearest nodes,
+      ``min(closest_node, second_closest_node)``.  Note that this is not
+      necessarily the nearer one: the legacy comment says "whichever
+      daughter it is closest to", but the legacy code takes the minimum of
+      the two node indices.  v2.1.0 and earlier used the nearest node here,
+      which changed the graph (and hence the print order) on networks where
+      the second-nearest node has the lower index; the legacy rule is kept
+      so that v2 writes the same toolpath as v0 and v1.
+    * *daughter2* is whichever immediate neighbour of the **nearest** node
+      (``closest_node - 1`` or ``closest_node + 1``) is closer to the
+      endpoint; ``closest_node - 1`` on an exact tie.
+
+    The returned pair may itself be non-consecutive (when *daughter1* is the
+    second-nearest node); ``_validate_daughter_pairs`` then re-examines it.
 
     Parameters
     ----------
@@ -385,13 +409,19 @@ def _resolve_nonconsecutive(
         Parent branchpoint node index.
     closest_node : int
         The nearest node found in another vessel.
+    second_closest_node : int, optional
+        The second-nearest node found in another vessel.  If omitted
+        (the caller does this when the two nearest nodes are exactly
+        equidistant), *daughter1* is ``closest_node``.
 
     Returns
     -------
     (daughter1, daughter2) : tuple[int, int]
-        A consecutive pair where ``abs(daughter1 - daughter2) == 1``.
     """
-    daughter1 = closest_node
+    if second_closest_node is None:
+        daughter1 = closest_node
+    else:
+        daughter1 = min(closest_node, second_closest_node)
     ep_coord = points[endpoint]
 
     candidates = []

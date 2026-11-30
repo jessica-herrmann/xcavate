@@ -211,6 +211,41 @@ class TestCloseGapsBranchpoint:
         # Pass 0 starts with daughter 30 → parent 20 is in pass 1 → prepend 20
         assert result[0][0] == 20
 
+    def test_forwards_single_node_pass_gets_parent_at_both_ends(self):
+        """v0/v1 Branchpoint Condition #2: a single-node pass whose node is a
+        daughter, with its parent in a later pass, becomes
+        [parent, daughter, parent] (there is no single-node exclusion in the
+        legacy "forwards" block)."""
+        print_passes = {0: [30], 1: [10, 20]}
+        branch_dict = {20: [30, 40]}
+        result = close_gaps_branchpoint(
+            print_passes, branch_dict, [30, 40], [20], {30: 20, 40: 20},
+            repeat_daughters=set(), direction="forwards",
+        )
+        assert result[0] == [20, 30, 20]
+
+    def test_backwards_single_node_pass_gets_parent_at_start_only(self):
+        """v0/v1 Branchpoint Condition #1 excludes single-node passes from
+        the end-of-pass append (`first_point != last_point`)."""
+        print_passes = {0: [10, 20], 1: [30]}
+        branch_dict = {20: [30, 40]}
+        result = close_gaps_branchpoint(
+            print_passes, branch_dict, [30, 40], [20], {30: 20, 40: 20},
+            repeat_daughters=set(), direction="backwards",
+        )
+        assert result[1] == [20, 30]
+
+    def test_forwards_multi_node_pass_end_is_unchanged(self):
+        """Multi-node passes behave as before: parent appended at the end
+        when the last node is a daughter and the parent is in a later pass."""
+        print_passes = {0: [31, 30], 1: [10, 20]}
+        branch_dict = {20: [30, 40]}
+        result = close_gaps_branchpoint(
+            print_passes, branch_dict, [30, 40], [20], {30: 20, 40: 20},
+            repeat_daughters=set(), direction="forwards",
+        )
+        assert result[0] == [31, 30, 20]
+
 
 class TestRegressionMultiBranch:
     """Regression test: run full pipeline on a known multi-branch network

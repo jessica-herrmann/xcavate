@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from xcavate.core.graph import build_graph
+from xcavate.core.graph import _resolve_nonconsecutive, build_graph
 from xcavate.core.preprocessing import interpolate_network, get_vessel_boundaries
 
 
@@ -94,3 +94,59 @@ class TestBuildGraph:
             assert len(daughters) == 2, (
                 f"Branchpoint {parent} has {len(daughters)} daughters, expected 2"
             )
+
+
+class TestNonConsecutiveDaughters:
+    """The v0/v1 rule for an endpoint whose two nearest nodes (in other
+    vessels) are not consecutive.  See ``_resolve_nonconsecutive``."""
+
+    @staticmethod
+    def _network(mid_vessel1):
+        """Three vessels; only node 3 (end of vessel 0) is a branch endpoint.
+
+        Vessel 2's node 9 is the nearest node to the endpoint (0.1 mm).
+        ``mid_vessel1`` places vessel 1's node 5, the other close node.
+        """
+        v0 = [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 2.0], [0.0, 0.0, 3.0]]
+        v1 = [[0.5, -6.0, 3.0], mid_vessel1, [0.5, 3.0, 3.0], [0.5, 9.0, 3.0]]
+        v2 = [[0.1, 5.0, 3.0], [0.1, 0.0, 3.0], [0.1, -4.0, 3.0], [0.1, -9.0, 3.0]]
+        points = np.array(v0 + v1 + v2)
+        return build_graph(
+            points, {0: 4, 1: 4, 2: 4}, vessel_start_nodes=[0, 4, 8],
+            inlet_nodes=[0], outlet_nodes=[4, 7, 8, 11],
+        )
+
+    def test_lower_numbered_node_becomes_first_daughter(self):
+        """Nearest = node 9 (0.1 mm), second nearest = node 5 (0.5 mm).
+
+        v0/v1 take min(9, 5) = 5 as daughter 1, and the neighbour of the
+        *nearest* node that is closer to the endpoint (node 10) as
+        daughter 2.  (v2.1.0 gave [9, 10].)
+        """
+        graph, branch_dict, *_ = self._network([0.5, 0.0, 3.0])
+        assert list(branch_dict) == [3]
+        assert [int(d) for d in branch_dict[3]] == [5, 10]
+        assert 5 in graph[3] and 10 in graph[3]
+        assert 9 not in graph[3]
+
+    def test_exact_tie_keeps_a_nearest_node_and_its_neighbour(self):
+        """Nodes 5 and 9 exactly equidistant from the endpoint: the v0/v1
+        result would depend on NumPy's unstable sort, so the legacy rule is
+        not applied and the pair is a nearest node plus its neighbour."""
+        _, branch_dict, *_ = self._network([-0.1, 0.0, 3.0])
+        d1, d2 = (int(d) for d in branch_dict[3])
+        assert d1 in (5, 9)
+        assert abs(d1 - d2) == 1
+
+    def test_resolve_nonconsecutive_rule(self):
+        points = np.array(
+            [[0.0, 0.0, 0.0]]                                   # 0: endpoint
+            + [[9.0, 9.0, 9.0], [0.5, 0.0, 0.0], [9.0, 9.0, 9.0]]   # 1-3: node 2 is second nearest
+            + [[0.1, 5.0, 0.0], [0.1, 0.0, 0.0], [0.1, -4.0, 0.0]]  # 4-6: node 5 is nearest
+        )
+        # legacy rule: daughter 1 = lower index; daughter 2 = nearer neighbour of the nearest node
+        assert _resolve_nonconsecutive(points, 0, 5, 2) == (2, 6)
+        # nearest node already has the lower index: both rules agree
+        assert _resolve_nonconsecutive(points, 0, 2, 5)[0] == 2
+        # no second node given (exact tie at the call site): nearest node is daughter 1
+        assert _resolve_nonconsecutive(points, 0, 5) == (5, 6)

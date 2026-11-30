@@ -165,7 +165,10 @@ with st.sidebar:
             value=_scene_val("nozzle_diameter", 0.5),
             step=0.01,
             format="%.3f",
-            help="Inner diameter of the print nozzle in millimeters.",
+            help="Outer diameter of the print nozzle in millimeters. Half of this value "
+                 "is the collision radius used when ordering the print passes. For a "
+                 "stepped or nested nozzle, enter the largest outer diameter that will "
+                 "be submerged in the bath.",
         )
     else:
         nozzle_diameter = 0.5
@@ -264,11 +267,12 @@ with st.sidebar:
 
         branchpoint_distance_threshold = st.number_input(
             "Branchpoint distance threshold (mm)",
-            min_value=0.0, value=2.0, step=0.5, format="%.1f",
+            min_value=0.0, value=0.0, step=0.5, format="%.1f",
             help="Prevents false branches between vessels that pass close to each other. "
                  "If two vessel endpoints are farther apart than this distance, they will NOT "
                  "be connected as a branch. A good starting value is 2x your nozzle diameter. "
-                 "Use 0 to disable (all endpoints connect, which may create unwanted branches).",
+                 "0 (default) disables the check: all endpoints connect, as in X-CAVATE v0/v1, "
+                 "which may create unwanted branches.",
         )
         collision_safe_order = st.toggle(
             "Collision-safe pass order", value=False,
@@ -293,7 +297,10 @@ with st.sidebar:
     with st.expander("Tolerancing"):
         tolerance_flag = st.toggle(
             "Enable tolerance", value=False,
-            help="When enabled, nodes within the tolerance distance are allowed in the same pass even if one geometrically blocks the other.",
+            help="Apply the collision tolerance below. Normally a node cannot be printed while "
+                 "an unprinted node lies below it within the nozzle radius in XY. With tolerance "
+                 "enabled, such a blocking node is ignored if its straight-line (3-D) distance "
+                 "to the node being printed is less than the tolerance.",
         )
         tolerance = st.number_input(
             "Tolerance",
@@ -301,7 +308,10 @@ with st.sidebar:
             value=0.0,
             step=0.01,
             format="%.2f",
-            help="Amount of tolerance. 0 means none.",
+            help="Collision tolerance in mm: a 3-D (straight-line) distance threshold between "
+                 "two nodes. It is not a diameter and does not need to be smaller than the "
+                 "nozzle radius (for example, 0.5 mm with a 0.65 mm outer-diameter nozzle is "
+                 "valid). Used only when 'Enable tolerance' is on. 0 means none.",
         )
 
     # -- Print Settings --
@@ -385,9 +395,9 @@ with st.sidebar:
             help="Depth of the print container (mm). Used to calculate centering instructions for the operator.",
         )
         convert_factor = st.number_input(
-            "Unit conversion factor", min_value=0.001, value=_scene_val("convert_factor", 1.0), step=0.1, format="%.3f",
-            help="Multiplier for input coordinate units. Use 1.0 if input is in mm (default). "
-                 "Use 10.0 if input is in cm.",
+            "Unit conversion factor", min_value=0.001, value=_scene_val("convert_factor", 10.0), step=0.1, format="%.3f",
+            help="Multiplier applied to all input coordinates. 10 = input in cm "
+                 "(svVascularize output; default), 1 = input already in mm.",
         )
         scale_factor = st.number_input(
             "Scale factor", min_value=0.001, value=_scene_val("scale_factor", 1.0), step=0.1, format="%.3f",

@@ -529,7 +529,10 @@ def close_gaps_branchpoint(
         - **"backwards"** (Condition 1): For each pass check if first/last
           node is a daughter.  If parent branchpoint exists in a PREVIOUS pass,
           append parent to the daughter endpoint.
-        - **"forwards"** (Condition 2): Same but check LATER passes.
+        - **"forwards"** (Condition 2): Same but check LATER passes.  As in
+          v0/v1, a single-node pass whose node is a daughter gets the parent
+          at both its start and its end in this direction (in "backwards"
+          it gets the parent at the start only).
         - **"parent_to_neighbor"** (Condition 3): If first node is a parent
           branchpoint, find its non-daughter neighbor.  If that neighbor is the
           last (or first) node of a previous pass, append the parent to that
@@ -602,8 +605,18 @@ def close_gaps_branchpoint(
                     found = any(j < i for j in matching_passes)
                 else:
                     found = any(j > i for j in matching_passes)
-                if found and not is_single:
-                    if second_to_last is not None and second_to_last != target:
+                if found:
+                    if is_single:
+                        # Single-node pass.  v0/v1 Condition #1 ("backwards")
+                        # skips it here (`first_point != last_point`), since
+                        # the parent was already added at the start.  v0/v1
+                        # Condition #2 ("forwards") has no such exclusion and
+                        # adds the parent at the end as well, giving
+                        # [parent, daughter, parent]; reproduced here so that
+                        # v2 writes the same passes as v0 and v1.
+                        if direction == "forwards":
+                            append_last[i] = target
+                    elif second_to_last is not None and second_to_last != target:
                         append_last[i] = target
 
     # Apply appends

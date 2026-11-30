@@ -29,11 +29,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--multimaterial", type=int, required=True,
                     help="Multimaterial? (1=yes, 0=no)")
     p.add_argument("--tolerance_flag", type=float, required=True, default=0,
-                    help="Include tolerance? (1=yes, 0=no)")
+                    help="Apply the collision tolerance given by --tolerance? (1=yes, 0=no)")
     p.add_argument("--tolerance", type=float, required=False, default=0,
-                    help="Amount of tolerance (0 is none)")
+                    help="Collision tolerance (mm), used only with --tolerance_flag 1. "
+                         "A 3-D (straight-line) distance threshold: an unprinted node "
+                         "below a candidate node, within the nozzle radius in XY, normally "
+                         "blocks it; the blocking node is ignored if its 3-D distance to "
+                         "the candidate is less than this value. Not a diameter, and it "
+                         "need not be smaller than the nozzle radius. 0 = none.")
     p.add_argument("--nozzle_diameter", type=float, required=True,
-                    help="Inner diameter of nozzle (mm)")
+                    help="Outer diameter of nozzle (mm). Half of this value is the "
+                         "collision radius. For a stepped or nested nozzle, enter the "
+                         "largest outer diameter that will be submerged in the bath.")
     p.add_argument("--container_height", type=float, required=True,
                     help="Height of print container (mm)")
     p.add_argument("--num_decimals", type=int, required=True,
@@ -57,8 +64,10 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Geometry ---
     p.add_argument("--container_x", type=float, default=50, help="Container x-dimension (mm)")
     p.add_argument("--container_y", type=float, default=50, help="Container y-dimension (mm)")
-    p.add_argument("--convert_factor", type=float, default=1.0,
-                    help="Unit conversion multiplier (1.0 = mm, 10.0 = cm to mm)")
+    p.add_argument("--convert_factor", type=float, default=10.0,
+                    help="Input-unit multiplier applied to all coordinates: "
+                         "10 = input in cm (svVascularize output; default), "
+                         "1 = input already in mm")
     p.add_argument("--scale_factor", type=float, default=1, help="Network scale factor")
     p.add_argument("--top_padding", type=float, default=0, help="Padding above network (mm)")
 

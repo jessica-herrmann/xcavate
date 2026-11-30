@@ -42,7 +42,9 @@ class XcavateConfig:
     # --- Required parameters ---
     network_file: Path
     inletoutlet_file: Path
-    nozzle_diameter: float          # mm, inner diameter
+    nozzle_diameter: float          # mm, OUTER diameter (collision radius = half of this; also sets
+                                    # the interpolation spacing). Stepped/nested nozzle: use the
+                                    # largest outer diameter that will be submerged in the bath.
     container_height: float         # mm
     num_decimals: int               # decimal places for output rounding
     amount_up: float = 10.0         # mm above container to raise nozzle between passes
@@ -64,12 +66,15 @@ class XcavateConfig:
     collision_safe_order: bool = False
 
     # --- Geometry ---
-    tolerance: float = 0.0
+    tolerance: float = 0.0         # mm; 3-D distance threshold, used only when tolerance_flag is set:
+                                   # an unprinted node below a candidate (within the nozzle radius in XY)
+                                   # does not block it if their straight-line distance is < tolerance
     scale_factor: float = 1.0
     top_padding: float = 0.0       # mm above network top
     container_x: float = 50.0      # mm
     container_y: float = 50.0      # mm
-    convert_factor: float = 1.0    # unit conversion (1.0 = input in mm; 10.0 = input in cm)
+    convert_factor: float = 10.0   # input-unit multiplier: 10 = input in cm (svVascularize output;
+                                   # default, as v0/v1 hard-code), 1 = input already in mm
 
     # --- Downsampling ---
     downsample_factor: int = 1
