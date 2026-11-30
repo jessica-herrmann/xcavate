@@ -74,3 +74,26 @@ def test_compound_modal_motion_line():
     assert moves[0].x == 1.5
     assert moves[0].y == 2.0
     assert moves[0].f == 60.0
+
+
+def test_distance_mode_is_tracked_across_lines():
+    moves = parse_text(SAMPLE)
+    by_cmd = [(m.cmd, m.relative) for m in moves]
+    # G91 switches to relative for the lift; the following G90 switches back
+    assert by_cmd == [
+        ("G90", False), ("G92", False), ("G1", False), ("G1", False),
+        ("G4", False), ("G91", True), ("G1", True), ("G90", False),
+    ]
+
+
+def test_distance_mode_prefix_on_motion_line():
+    # multimaterial nozzle change: mode word and G1 on the same line
+    moves = parse_text("G91 G1 A60 B60 F5\nG90 G1 X1 Y2\nG1 X2 Y2 A0.1 F1\n")
+    assert [m.cmd for m in moves] == ["G1", "G1", "G1"]
+    assert [m.relative for m in moves] == [True, False, False]
+
+
+def test_aerotech_non_motion_lines_are_not_motion():
+    moves = parse_text("Enable Aa\nBRAKE Aa 0\nDWELL 0.08\nG1 X1 Y2 A3 F1\n")
+    assert [m.cmd for m in moves] == ["ENABLE", "BRAKE", "DWELL", "G1"]
+    assert sum(m.cmd == "G1" for m in moves) == 1

@@ -1,9 +1,9 @@
-| case | v0 | v1 | v2 | v0↔v1 max_xyz | v0↔v2 max_xyz | v1↔v2 max_xyz |
-|---|---|---|---|---|---|---|
-| cnet_network_0_b_splines_100_points | OK | OK | OK | 32.47 | 32.47 | 0 |
-| multimaterial_test_network_61_vessels | OK | OK | OK | 90 | 90 | 4.981e-07 |
-| 5-1-23_multimaterial_network_0_b_splines | OK | OK | OK | 72.72 | 72.72 | 4.915e-07 |
-| network_0_b_splines_14_vessels | OK | OK | OK | 35.17 | 35.17 | 0 |
-| network_0_b_splines_4_vessels | OK | OK | OK | 33 | 33 | 0 |
-| network_0_b_splines_9_vessels | OK | OK | OK | 38.41 | 38.41 | 0 |
-| network_0_b_splines_500_vessels | OK | OK | OK | 71.16 | 69.94 | 70.19 |
+| case | v0 | v1 | v2 | v0↔v1 print moves | v0↔v1 all G1 | v1↔v2 print moves | v1↔v2 all G1 | v0↔v2 print moves | v0↔v2 all G1 |
+|---|---|---|---|---|---|---|---|---|---|
+| cnet_network_0_b_splines_100_points | OK | OK | OK | identical (14649 moves; max dev 5e-07 mm) | identical (16128 moves; max dev 5e-07 mm) | identical (14649 moves; max dev 0 mm) | identical (16128 moves; max dev 0 mm) | identical (14649 moves; max dev 5e-07 mm) | identical (16128 moves; max dev 5e-07 mm) |
+| multimaterial_test_network_61_vessels | OK | OK | OK | identical (7918 moves; max dev 5e-07 mm) | **differs** from move 29 (9834 vs 10017 moves) | identical (7918 moves; max dev 0 mm) | identical (10017 moves; max dev 0 mm) | identical (7918 moves; max dev 5e-07 mm) | **differs** from move 29 (9834 vs 10017 moves) |
+| 5-1-23_multimaterial_network_0_b_splines | OK | OK | OK | identical (2118 moves; max dev 5e-07 mm) | **differs** from move 2 (2424 vs 2457 moves) | identical (2118 moves; max dev 0 mm) | identical (2457 moves; max dev 0 mm) | identical (2118 moves; max dev 5e-07 mm) | **differs** from move 2 (2424 vs 2457 moves) |
+| network_0_b_splines_14_vessels | OK | OK | OK | identical (4148 moves; max dev 5e-07 mm) | identical (4367 moves; max dev 5e-07 mm) | identical (4148 moves; max dev 0 mm) | identical (4367 moves; max dev 0 mm) | identical (4148 moves; max dev 5e-07 mm) | identical (4367 moves; max dev 5e-07 mm) |
+| network_0_b_splines_4_vessels | OK | OK | OK | identical (1805 moves; max dev 5e-07 mm) | identical (1896 moves; max dev 5e-07 mm) | identical (1805 moves; max dev 0 mm) | identical (1896 moves; max dev 0 mm) | identical (1805 moves; max dev 5e-07 mm) | identical (1896 moves; max dev 5e-07 mm) |
+| network_0_b_splines_9_vessels | OK | OK | OK | identical (3316 moves; max dev 5e-07 mm) | identical (3447 moves; max dev 5e-07 mm) | identical (3316 moves; max dev 0 mm) | identical (3447 moves; max dev 0 mm) | identical (3316 moves; max dev 5e-07 mm) | identical (3447 moves; max dev 5e-07 mm) |
+| network_0_b_splines_500_vessels | OK | OK | OK | identical (67521 moves; max dev 5e-07 mm) | identical (79132 moves; max dev 5e-07 mm) | identical (67521 moves; max dev 0 mm) | identical (79132 moves; max dev 0 mm) | identical (67521 moves; max dev 5e-07 mm) | identical (79132 moves; max dev 5e-07 mm) |

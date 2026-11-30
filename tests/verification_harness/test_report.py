@@ -113,3 +113,63 @@ def test_known_deltas_section_omitted_when_no_case(tmp_path):
     write_case_report(case_dir, "case_legacy", results, {})
     md = (case_dir / "report.md").read_text()
     assert "## Known residual deltas" not in md
+
+
+def _motion_diff(p1, p2, *, scope, identical=True, first=None, same_set=True):
+    return DiffReport(
+        pair=(p1, p2),
+        move_count_a=100,
+        move_count_b=100 if identical else 103,
+        aligned=identical,
+        max_xyz_dev=5e-7 if identical else 70.0,
+        max_f_dev=0.0,
+        max_e_dev=0.0,
+        out_of_tol_count=0 if identical else 40,
+        first_divergences=() if identical else ((first, "G1 X1 Y1 A1 F1", "G1 X2 Y2 A2 F1"),),
+        byte_equal=False,
+        scope=scope,
+        first_divergence_index=first,
+        same_point_set=same_set,
+        same_point_multiset=identical,
+        unique_points_a=90,
+        unique_points_b=90,
+    )
+
+
+def test_summary_row_reports_print_and_all_g1_verdicts(tmp_path):
+    summary = tmp_path / "summary.md"
+    results = {"v0": _ok("v0"), "v1": _ok("v1"), "v2": _ok("v2")}
+    diffs = {
+        ("v0", "v1"): _motion_diff("v0", "v1", scope="print"),
+        ("v1", "v2"): _motion_diff("v1", "v2", scope="print", identical=False, first=42),
+    }
+    g1_diffs = {
+        ("v0", "v1"): _motion_diff("v0", "v1", scope="g1", identical=False, first=7),
+        ("v1", "v2"): _motion_diff("v1", "v2", scope="g1", identical=False, first=50),
+    }
+    append_summary_row(summary, "case_a", results, diffs, g1_diffs)
+    header, row = summary.read_text().splitlines()[0], summary.read_text().splitlines()[2]
+    assert "v0↔v1 print moves" in header and "v0↔v1 all G1" in header
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    # case, 3 statuses, then (print, all G1) for v0-v1, v1-v2, v0-v2
+    assert cells[4].startswith("identical (100 moves")
+    assert "differs" in cells[5] and "move 7" in cells[5]
+    assert "differs" in cells[6] and "move 42" in cells[6] and "same point set" in cells[6]
+    assert cells[8] == "—" and cells[9] == "—"      # v0-v2 not compared
+    # no spurious distance is reported for a pair that is identical
+    assert "70" not in cells[4]
+
+
+def test_case_report_lists_both_comparison_levels(tmp_path):
+    results = {"v0": _ok("v0"), "v1": _ok("v1")}
+    diffs = {("v0", "v1"): _motion_diff("v0", "v1", scope="print")}
+    g1_diffs = {("v0", "v1"): _motion_diff("v0", "v1", scope="g1", identical=False, first=7)}
+    out = tmp_path / "elsewhere" / "case_x.md"
+    write_case_report(tmp_path, "case_x", results, diffs, g1_diffs=g1_diffs, out_path=out)
+    md = out.read_text()
+    assert not (tmp_path / "report.md").exists()
+    assert "- print moves: `counts=(100,100) identical=True" in md
+    assert "- all G1 moves: `counts=(100,103) identical=False" in md
+    assert "first_divergence=7" in md
+    assert "motion (G1) lines only" in md
+    assert "first divergences (all G1 moves)" in md

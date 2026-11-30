@@ -1,4 +1,10 @@
-"""Tokenize an X-CAVATE G-code file into normalized Move records."""
+"""Tokenize an X-CAVATE G-code file into normalized Move records.
+
+Every non-blank, non-comment line becomes one ``Move`` record, including
+non-motion lines (``G90``, ``G92``, Aerotech ``Enable``/``BRAKE``/``DWELL``,
+``$COM=..``).  Only records with ``cmd == "G1"`` are motion; comparisons
+between pipelines are made on those (see ``compare.py``).
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,6 +24,11 @@ class Move:
     e: float | None
     p: float | None
     raw: str
+    # Distance mode in force for this line: False = absolute (G90),
+    # True = relative (G91).  Set by a preceding ``G90``/``G91`` line or by a
+    # ``G90``/``G91`` word that prefixes the command on the same line
+    # (``G91 G1 A0.5 F0.25``).
+    relative: bool = False
 
 
 def _strip_comment(line: str) -> str:
@@ -46,6 +57,7 @@ def _tokenize(line: str) -> list[str]:
 
 def parse_text(text: str) -> list[Move]:
     moves: list[Move] = []
+    relative = False  # G90 (absolute) until a G91 is seen
     for line_no, raw in enumerate(text.splitlines(), start=1):
         clean = _strip_comment(raw)
         if not clean:
@@ -54,6 +66,10 @@ def parse_text(text: str) -> list[Move]:
         if not tokens:
             continue
         cmd = tokens[0].upper()
+        if cmd == "G90":
+            relative = False
+        elif cmd == "G91":
+            relative = True
         arg_start = 1
         if len(tokens) >= 2:
             second = tokens[1]
@@ -82,6 +98,7 @@ def parse_text(text: str) -> list[Move]:
             a=coords["A"], b=coords["B"],
             f=coords["F"], e=coords["E"], p=coords["P"],
             raw=raw.strip(),
+            relative=relative,
         ))
     return moves
 

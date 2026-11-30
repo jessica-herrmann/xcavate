@@ -1,9 +1,11 @@
-"""Catalog of documented residual differences between the three X-CAVATE pipelines.
+"""Catalog of documented differences between the three X-CAVATE pipelines.
 
-These are NOT bugs in the harness or in any single pipeline — they are stable,
-characterized divergences that result from real algorithmic / implementation
-differences between the three codebases. The harness exposes them rather than
-hiding them so the comparison report stays honest.
+Each entry describes a characterized difference between the codebases, or a
+harness-side mitigation that makes their outputs comparable. The harness
+prints the applicable entries in every per-case report rather than hiding
+them. Entries must agree with the G-code committed under
+``final_report/gcode/``; an entry whose predicate depends on a diff result
+is printed only for the cases where that result occurs.
 
 Each delta has:
   * ``id``           — short stable identifier
@@ -40,6 +42,11 @@ def _mm(case, _results, _diffs) -> bool:
     return bool(getattr(case, "multimaterial", False))
 
 
+def _mm_with_v0(case, results, _diffs) -> bool:
+    v0 = results.get("v0")
+    return _mm(case, results, _diffs) and bool(v0 and v0.status == "OK")
+
+
 def _v0_failed(_case, results, _diffs) -> bool:
     s = results.get("v0")
     return bool(s and s.status == "FAIL")
@@ -56,7 +63,8 @@ KNOWN_DELTAS: list[KnownDelta] = [
         description=(
             "`xcavate_11_30_25.py` line 3705 hardcodes "
             "`flow = 0.1609429886081009`, overriding the `--flow` argparse "
-            "value. The harness sets `CANONICAL_PARAMS['flow'] = 0.1609429...` "
+            "value (`xcavate_Science.py` does the same at its line 3576). "
+            "The harness sets `CANONICAL_PARAMS['flow'] = 0.1609429...` "
             "so all pipelines compute feedrates on the same flow constant; "
             "without this match the F values would diverge by the 0.1609/0.1272 "
             "= 1.265× ratio across every G1 move."
@@ -64,17 +72,23 @@ KNOWN_DELTAS: list[KnownDelta] = [
         applies=_always,
     ),
     KnownDelta(
-        id="preamble-line-shift",
-        title="v1 emits an extra leading `G90` before its first `G92`",
+        id="non-motion-lines",
+        title="Non-motion lines differ by pipeline and are excluded from the comparison",
         description=(
-            "v1's preamble is `G90 / G92 .. / G90 F<feed> / ...`; v2's is "
-            "`G92 .. / G90 F<feed> / ...`. This shifts every subsequent line "
-            "index by 1 between the two streams. The harness compensates via "
-            "`align_on_first_g1=True` in `numerical_diff`, so reported "
-            "deviations are post-alignment and reflect actual trajectory drift "
-            "rather than the index shift."
+            "v0 writes Aerotech commands that v1 and v2 do not: "
+            "`VELOCITY ON`, `ROUNDING ON`, and `Enable` / `BRAKE` / `DWELL` "
+            "around every pass (plus `DVAR`, `$COM=`, `$AP=` and "
+            "`Call setPress` in multimaterial files). v1 starts with a "
+            "`G90` that v2 omits, and v2 labels the first pass of a "
+            "single-material file with a comment. A line-by-line comparison of whole files is therefore "
+            "offset from the first such line onward; that offset, not a "
+            "difference in toolpath, produced the 32–90 mm `v0` deviations "
+            "listed in earlier versions of this report. The harness now "
+            "compares G1 lines only (`scope=\"print\"` and `scope=\"g1\"` "
+            "in `compare.numerical_diff`). The non-motion lines themselves "
+            "are not compared."
         ),
-        applies=_both_ok("v1", "v2"),
+        applies=_always,
     ),
     KnownDelta(
         id="v1-mm-pressure-gate",
@@ -88,88 +102,45 @@ KNOWN_DELTAS: list[KnownDelta] = [
             "inputs — leading to `mm_trans=0` in our metrics. "
             "`v1_runner.py` rewrites that gate in memory so the MM writer "
             "runs without requiring custom template files. After the patch, "
-            "v1 emits 184 nozzle transitions on the 61-vessel network "
-            "(matching v2, which also emits 184; v1 and v2 are bit-identical here)."
+            "v1 and v2 write the same G1 moves on both multimaterial "
+            "networks (184 nozzle transitions on the 61-vessel network in "
+            "each)."
         ),
         applies=_mm,
     ),
     KnownDelta(
-        id="dfs-extra-pass",
-        title="v2's iterative DFS produces one more raw pass than v1's recursive DFS",
+        id="v0-mm-nozzle-change-travel",
+        title="v0's nozzle-change travel moves differ from v1/v2 on multimaterial networks",
         description=(
-            "v2 uses an explicit-stack iterative DFS in "
-            "`xcavate/core/pathfinding.py` with reversed neighbour push order; "
-            "v1 uses a recursive DFS that iterates `graph[node]` in native "
-            "order. On the 4-vessel network, v2 produces **14 raw passes** "
-            "(lengths sorted: 5, 11, 12, 13, 20, 33, 68, 97, 113, 163, 203, "
-            "227, 397, 418) while v1 produces **13**. The extra pass is "
-            "typically a 2-node bridge through a branchpoint that v1 "
-            "absorbs into an adjacent pass. Same vessels are printed; the "
-            "split boundary differs."
+            "On multimaterial networks the print (deposition) moves of v0, "
+            "v1 and v2 are the same, but the travel moves written at each "
+            "nozzle change are not, so the `all G1` comparison against v0 "
+            "is not identical. `xcavate_Science.py` hardcodes the nozzle "
+            "change (script lines ~4027–4126): both heads are raised by "
+            "`amount_up = 30` mm (60 mm before the first pass), the stage "
+            "shifts 103 mm in X at `F5` (`F10` before the first pass), and "
+            "the heads are lowered again. v1 and v2 take these from their "
+            "arguments: they raise by `container_height + amount_up` "
+            "(50 + 10 = 60 mm at the harness settings), shift X at the "
+            "`jog_translation` speed (`F10`), and add a Y shift of "
+            "`offset_y` (±0.5 mm) that v0 does not have. v0 has no "
+            "command-line arguments for these values, so the harness "
+            "cannot make them match."
         ),
-        applies=_both_ok("v1", "v2"),
-    ),
-    KnownDelta(
-        id="gap-closure-branchpoint-distribution",
-        title="`run_full_gap_closure_pipeline` distributes branchpoint nodes differently",
-        description=(
-            "After subdivision (which is algorithmically equivalent in both "
-            "pipelines), v2's gap-closure prepends/appends shared "
-            "branchpoint nodes to stitch passes — e.g. v2 pass 1 starts "
-            "with `[1571, 1572, ...]` even though `subdivide_passes` returned "
-            "`[1572, ...]`. Pass 2 ends with the same node it started with "
-            "(`[985, 489, ..., 393, 985]`). v1's gap closure makes the "
-            "same kind of additions but distributes them across different "
-            "passes, leaving one fewer net pass. Net effect: same printed "
-            "segments and same vessel coverage, slightly different pass "
-            "boundaries and therefore slightly different jog choreography "
-            "between passes."
-        ),
-        applies=_both_ok("v1", "v2"),
-    ),
-    KnownDelta(
-        id="branchpoint-tiebreak-large-network",
-        title="Branchpoint daughter-selection ties resolved differently across pipelines",
-        description=(
-            "On dense vasculature (e.g., the 500-vessel network with 63,904 "
-            "interpolated points), some vessel endpoints have two or more "
-            "candidate \"daughter\" nodes at *exactly equal* distance. Each "
-            "pipeline uses a different tiebreaker:\n"
-            "  • v2 → `scipy.cKDTree.query(point, k=N)` (binary tree)\n"
-            "  • v1 → nested-loop brute force with strict-less comparison\n"
-            "  • v0 → nested-loop brute force with slightly different "
-            "loop ordering than v1\n"
-            "When ties occur, the three implementations pick different "
-            "daughter nodes. On the 4/9/14-vessel networks ties are rare, "
-            "so the graphs match exactly (`v1 ↔ v2 = 0` mm). On the "
-            "500-vessel network ~38 adjacency-list entries differ between "
-            "v2 and v1 — different branchpoint daughter pairs cascade "
-            "through DFS into a different pass order, producing the "
-            "~70 mm `max_xyz_dev` between every pair (v0↔v1 = 71.16, "
-            "v0↔v2 = 69.94, v1↔v2 = 70.19). All three pipelines "
-            "still print the same vessels with the same total path; only "
-            "the visit order differs.\n\n"
-            "To force byte-equivalence we'd need to add an explicit "
-            "secondary tiebreaker (e.g., \"on equal distance, pick smaller "
-            "node index\") and apply it identically to all three "
-            "implementations. None of the three is currently \"correct\" — "
-            "they're all valid choices for the same geometric configuration."
-        ),
-        applies=_both_ok("v1", "v2"),
+        applies=_mm_with_v0,
     ),
     KnownDelta(
         id="v0-keyerror",
-        title="Science.py crashes internally on every verification network",
+        title="Science.py failed to run",
         description=(
-            "`xcavate_Science.py` (June 2023) raises `KeyError` at script "
-            "line 1781 (`f.write(f'Appending node {append_first_branch[i]} "
-            "to end of pass {i}.')`) during 'Branchpoint Condition #1'. "
-            "The error is internal — argparse already passed — and the key "
-            "missing in `append_first_branch` is the loop variable `i` "
-            "before the dict has been populated for that pass. Modern "
-            "pipelines (v1, v2) fixed this. The harness reports "
-            "Science.py as FAIL on every case and does not produce diff "
-            "rows for it."
+            "Unpatched, `xcavate_Science.py` (June 2023) raises `KeyError` "
+            "at script line 1781 (`f.write(f'Appending node "
+            "{append_first_branch[i]} to end of pass {i}.')`) during "
+            "'Branchpoint Condition #1' on the verification networks. "
+            "`v0_runner.py` patches that line and two others in memory so "
+            "the script runs end-to-end. This note appears only when v0 "
+            "still fails for a case; see the stderr excerpt above. No diff "
+            "rows are produced for a failed pipeline."
         ),
         applies=_v0_failed,
     ),
@@ -189,9 +160,8 @@ def format_for_case(case, results: dict, diffs: dict) -> str:
     lines = [
         "## Known residual deltas",
         "",
-        "These are documented, characterized differences between the pipelines — "
-        "not bugs in the harness. Each is either intrinsic to the pipeline "
-        "implementation or already mitigated by the harness.",
+        "These are documented, characterized differences between the pipelines, "
+        "or harness-side mitigations that make their outputs comparable.",
         "",
     ]
     for d in applicable:

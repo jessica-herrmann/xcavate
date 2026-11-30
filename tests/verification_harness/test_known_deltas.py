@@ -29,16 +29,29 @@ def _fail(name: str) -> PipelineResult:
 
 def test_catalog_has_expected_ids():
     ids = {d.id for d in KNOWN_DELTAS}
-    expected = {
+    assert ids == {
         "v1-flow-override",
-        "preamble-line-shift",
+        "non-motion-lines",
         "v1-mm-pressure-gate",
+        "v0-mm-nozzle-change-travel",
+        "v0-keyerror",
+    }
+
+
+def test_catalog_has_no_entry_contradicted_by_the_committed_gcode():
+    """Notes removed because the committed G-code contradicts them: v1 and v2
+    write the same G1 moves on every network, so there is no extra DFS pass,
+    no different gap-closure distribution and no 500-vessel reordering."""
+    ids = {d.id for d in KNOWN_DELTAS}
+    assert not ids & {
         "dfs-extra-pass",
         "gap-closure-branchpoint-distribution",
         "branchpoint-tiebreak-large-network",
-        "v0-keyerror",
+        "preamble-line-shift",
     }
-    assert expected.issubset(ids)
+    text = " ".join(d.description for d in KNOWN_DELTAS)
+    assert "one more raw pass" not in text
+    assert "14 raw passes" not in text
 
 
 def test_mm_only_deltas_suppress_on_sm_case():
@@ -66,12 +79,17 @@ def test_v0_keyerror_only_when_v0_failed():
     assert "v0-keyerror" in section_fail
 
 
-def test_dfs_and_gap_closure_deltas_only_when_both_modern_pipelines_ok():
-    case = _Case(multimaterial=False)
-    section_only_v2 = format_for_case(case, {"v2": _ok("m"), "v1": _fail("x")}, {})
-    assert "dfs-extra-pass" not in section_only_v2
-    section_both = format_for_case(case, {"v2": _ok("m"), "v1": _ok("x")}, {})
-    assert "dfs-extra-pass" in section_both
+def test_v0_nozzle_change_delta_only_on_mm_cases_with_v0_output():
+    results = {"v0": _ok("s"), "v1": _ok("x"), "v2": _ok("m")}
+    assert "v0-mm-nozzle-change-travel" in format_for_case(_Case(multimaterial=True), results, {})
+    assert "v0-mm-nozzle-change-travel" not in format_for_case(_Case(multimaterial=False), results, {})
+    no_v0 = {"v0": _fail("s"), "v1": _ok("x"), "v2": _ok("m")}
+    assert "v0-mm-nozzle-change-travel" not in format_for_case(_Case(multimaterial=True), no_v0, {})
+
+
+def test_non_motion_lines_note_always_present():
+    section = format_for_case(_Case(multimaterial=False), {"v2": _ok("m")}, {})
+    assert "non-motion-lines" in section
 
 
 def test_section_starts_with_documented_header():

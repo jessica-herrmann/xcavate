@@ -44,3 +44,53 @@ def test_metrics_multimat_transitions_counts_axis_switches():
     )
     m = aggregate(moves)
     assert m.multimat_transitions == 2
+
+
+def test_path_length_includes_the_vertical_a_axis():
+    # Pressure-printer files carry the nozzle height on A (no Z word).
+    moves = parse_text(
+        "G92 X0 Y0 A0\nG1 X3 Y0 A4 F1\n"   # 3-4-5 triangle in X/A
+    )
+    m = aggregate(moves)
+    assert m.total_path_length_mm == 5.0
+
+
+def test_path_length_honours_relative_moves_and_g92():
+    moves = parse_text(
+        "G90\n"
+        "G92 X10 Y10 A-5\n"       # declares the position; no motion
+        "G1 X10 Y10 A-5 F1\n"     # zero-length print move at the start point
+        "G1 X13 Y14 A-5 F1\n"     # 5 mm print move
+        "G91\n"
+        "G1 A0.5 F0.25\n"         # relative lift: 0.5 mm, not a jump to A=0.5
+        "G90\n"
+        "G1 A20 F10\n"            # absolute raise from -4.5 to 20: 24.5 mm
+    )
+    m = aggregate(moves)
+    assert m.print_move_count == 2
+    assert m.print_path_length_mm == 5.0
+    assert m.travel_path_length_mm == 25.0
+    assert m.total_path_length_mm == 30.0
+
+
+def test_print_and_travel_moves_are_separated():
+    moves = parse_text(
+        "G92 X0 Y0 A0 B0\n"
+        "G1 X1 Y0 A0 F1\n"          # print
+        "G1 X2 Y0 A0 F1\n"          # print
+        "G91 G1 A60 B60 F5\n"       # travel: both heads lifted, counted once
+        "G91 G1 X-103 F10\n"        # travel: relative shift
+        "G90 G1 X5 Y5\n"            # travel: jog, no height word
+        "G90 G1 X5 Y5 B0\n"         # travel: lowering move has no F
+        "G1 X6 Y5 B0 F1\n"          # print, other nozzle
+    )
+    m = aggregate(moves)
+    assert m.g1_count == 7
+    assert m.print_move_count == 3
+    assert m.unique_print_points == 3
+    assert m.multimat_transitions == 1
+
+
+def test_simultaneous_lift_of_both_heads_counts_once():
+    moves = parse_text("G92 X0 Y0 A0 B0\nG91 G1 A30 B30 F5\n")
+    assert aggregate(moves).total_path_length_mm == 30.0

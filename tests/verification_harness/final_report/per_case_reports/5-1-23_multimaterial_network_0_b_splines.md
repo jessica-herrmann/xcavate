@@ -3,153 +3,83 @@
 ## Pipelines
 ### v0 — OK
 - exit_code: `0`
-- emitted: `gcode_multimaterial.txt`, `gcode.txt`
-- metrics: `moves=3110 g0=0 g1=2424 g4=0 path=7182.730 mm mm_trans=33 t_est=1522.04 s`
+- emitted: `gcode_multimaterial.txt`
+- metrics: `lines=3110 g1=2424 (print=2118 travel=306) path=7397.108 mm (print=289.516 travel=7107.592) print_points=2091 mm_trans=33 t_est=1688.64 s`
 
 ### v1 — OK
 - exit_code: `0`
-- emitted: `gcode_MM_pressure.txt`, `gcode_SM_pressure.txt`
-- metrics: `moves=2525 g0=0 g1=2457 g4=0 path=7353.539 mm mm_trans=33 t_est=1217.99 s`
+- emitted: `gcode_MM_pressure.txt`
+- metrics: `lines=2525 g1=2457 (print=2118 travel=339) path=9333.608 mm (print=289.516 travel=9044.092) print_points=2091 mm_trans=33 t_est=1746.34 s`
 
 ### v2 — OK
 - exit_code: `0`
-- emitted: `gcode_MM_pressure.txt`, `gcode_SM_pressure.txt`
-- metrics: `moves=2524 g0=0 g1=2457 g4=0 path=7353.539 mm mm_trans=33 t_est=1217.99 s`
+- emitted: `gcode_MM_pressure.txt`
+- metrics: `lines=2524 g1=2457 (print=2118 travel=339) path=9333.608 mm (print=289.516 travel=9044.092) print_points=2091 mm_trans=33 t_est=1746.34 s`
 
 ## Pairwise diffs
+
+Pipelines are compared on motion (G1) lines only; non-motion lines (`G90`/`G91`/`G92`, Aerotech `Enable`/`BRAKE`/`DWELL`, comments) differ by pipeline and are ignored. **print moves** are the absolute G1 lines that carry X, Y, one nozzle-height word (A or B; these files have no Z word) and F — the deposited toolpath. **all G1 moves** adds the travel moves between passes (lift, jog, lower, nozzle change). Two moves match when their coordinates agree within 1e-06 mm and their feed rates within 1e-06; `identical=True` means the same number of moves and every pair matching. `max_xyz_dev` / `max_f_dev` are the largest index-wise deviations (rounding only, ≤ 5e-07, when identical; not meaningful as a distance when the order differs). `first_divergence` is the 0-based index of the first non-matching move.
+
 ### v0 vs v1
-- counts=(3110,2525) aligned=False max_xyz_dev=72.72 max_f_dev=9.332 max_e_dev=0 out_of_tol=2521 byte_equal=False
-- first divergences:
+- print moves: `counts=(2118,2118) identical=True aligned=True max_xyz_dev=4.999e-07 max_f_dev=0 max_e_dev=0 out_of_tol=0 first_divergence=none same_point_set=True same_point_multiset=True unique_points=(2091,2091) extra_visits=(0,0)`
+- all G1 moves: `counts=(2424,2457) identical=False aligned=False max_xyz_dev=90 max_f_dev=9.75 max_e_dev=0 out_of_tol=2418 first_divergence=2`
+- first divergences (all G1 moves):
 
 ```
   [    2] A: G91 G1 A-60 B-60 F5
         B: G91 G1 Y0.5 F5.0
-  [    3] A: G90
+  [    3] A: G1 X-10.405079990704829 Y1.7564312892943552 B-9.896561013084437 F2.5489302641007896
         B: G91 G1 A-60.0 B-60.0 F5.0
-  [    4] A: G92 X-10.405079990704829 Y1.7564312892943552 A-9.896561013084437 B-9.896561013084437
-        B: G90
-  [    5] A: Enable Ab
-        B: G92 X-10.40508 Y1.756431 A-9.896561 B-9.896561
-  [    6] A: Enable Aa
+  [    4] A: G1 X-10.434402771636679 Y1.854763086482289 B-9.892032477480075 F2.548927368182767
         B: G1 X-10.40508 Y1.756431 B-9.896561 F2.5489302641007896
-  [    7] A: BRAKE Ab 0
+  [    5] A: G1 X-10.463725552568528 Y1.953094883670223 B-9.887503941875716 F2.548927368182767
         B: G1 X-10.434403 Y1.854763 B-9.892032 F2.548927368182767
-  [    8] A: BRAKE Aa 0
+  [    6] A: G1 X-10.484906279849646 Y2.052770793112736 B-9.874410201254499 F2.548927714607718
         B: G1 X-10.463726 Y1.953095 B-9.887504 F2.548927368182767
-  [    9] A: DWELL 0.75
-        B: G1 X-10.484906 Y2.052771 B-9.87441 F2.548927714607718
-  [   10] A: G1 X-10.405079990704829 Y1.7564312892943552 B-9.896561013084437 F2.5489302641007896
-        B: G1 X-10.506087 Y2.152447 B-9.861316 F2.548927714607718
-  [   11] A: G1 X-10.434402771636679 Y1.854763086482289 B-9.892032477480075 F2.548927368182767
-        B: G1 X-10.517558 Y2.252006 B-9.838598 F2.54892815302443
-  [   12] A: G1 X-10.463725552568528 Y1.953094883670223 B-9.887503941875716 F2.548927368182767
-        B: G1 X-10.529028 Y2.351565 B-9.815879 F2.54892815302443
-  [   13] A: G1 X-10.484906279849646 Y2.052770793112736 B-9.874410201254499 F2.548927714607718
-        B: G1 X-10.529899 Y2.449037 B-9.783325 F2.548927938218316
-  [   14] A: G1 X-10.506087007130763 Y2.152446702555249 B-9.861316460633283 F2.548927714607718
-        B: G1 X-10.530769 Y2.546508 B-9.750772 F2.548927938218316
-  [   15] A: G1 X-10.517557612832169 Y2.252006008188412 B-9.838597719685708 F2.54892815302443
-        B: G1 X-10.520908 Y2.639872 B-9.708945 F2.5489279179027067
-  [   16] A: G1 X-10.529028218533576 Y2.351565313821575 B-9.815878978738136 F2.54892815302443
-        B: G1 X-10.511047 Y2.733237 B-9.667118 F2.5489279179027067
-  [   17] A: G1 X-10.529898718271207 Y2.44903681024301 B-9.783325294321912 F2.548927938218316
-        B: G1 X-10.491414 Y2.821065 B-9.617462 F2.548927973850255
-  [   18] A: G1 X-10.530769218008839 Y2.546508306664445 B-9.750771609905689 F2.548927938218316
-        B: G1 X-10.471781 Y2.908894 B-9.567806 F2.548927973850255
-  [   19] A: G1 X-10.52090831909512 Y2.639872407849908 B-9.708944718152111 F2.5489279179027067
-        B: G1 X-10.44372 Y2.990448 B-9.511913 F2.548927967873902
-  [   20] A: G1 X-10.5110474201814 Y2.733236509035371 B-9.667117826398531 F2.5489279179027067
-        B: G1 X-10.41566 Y3.072002 B-9.456021 F2.548927967873902
-  [   21] A: G1 X-10.491414096507373 Y2.821065318456002 B-9.617461832340815 F2.548927973850255
-        B: G1 X-10.380757 Y3.147297 B-9.395464 F2.548927955524282
 ```
 
 ### v0 vs v2
-- counts=(3110,2524) aligned=False max_xyz_dev=72.72 max_f_dev=9.332 max_e_dev=0 out_of_tol=2521 byte_equal=False
-- first divergences:
+- print moves: `counts=(2118,2118) identical=True aligned=True max_xyz_dev=4.999e-07 max_f_dev=4.994e-07 max_e_dev=0 out_of_tol=0 first_divergence=none same_point_set=True same_point_multiset=True unique_points=(2091,2091) extra_visits=(0,0)`
+- all G1 moves: `counts=(2424,2457) identical=False aligned=False max_xyz_dev=90 max_f_dev=9.75 max_e_dev=0 out_of_tol=2418 first_divergence=2`
+- first divergences (all G1 moves):
 
 ```
   [    2] A: G91 G1 A-60 B-60 F5
         B: G91 G1 Y0.5 F5.0
-  [    3] A: G90
+  [    3] A: G1 X-10.405079990704829 Y1.7564312892943552 B-9.896561013084437 F2.5489302641007896
         B: G91 G1 A-60.0 B-60.0 F5.0
-  [    4] A: G92 X-10.405079990704829 Y1.7564312892943552 A-9.896561013084437 B-9.896561013084437
-        B: G90
-  [    5] A: Enable Ab
-        B: G92 X-10.40508 Y1.756431 A-9.896561 B-9.896561
-  [    6] A: Enable Aa
+  [    4] A: G1 X-10.434402771636679 Y1.854763086482289 B-9.892032477480075 F2.548927368182767
         B: G1 X-10.40508 Y1.756431 B-9.896561 F2.54893
-  [    7] A: BRAKE Ab 0
+  [    5] A: G1 X-10.463725552568528 Y1.953094883670223 B-9.887503941875716 F2.548927368182767
         B: G1 X-10.434403 Y1.854763 B-9.892032 F2.548927
-  [    8] A: BRAKE Aa 0
+  [    6] A: G1 X-10.484906279849646 Y2.052770793112736 B-9.874410201254499 F2.548927714607718
         B: G1 X-10.463726 Y1.953095 B-9.887504 F2.548927
-  [    9] A: DWELL 0.75
-        B: G1 X-10.484906 Y2.052771 B-9.87441 F2.548928
-  [   10] A: G1 X-10.405079990704829 Y1.7564312892943552 B-9.896561013084437 F2.5489302641007896
-        B: G1 X-10.506087 Y2.152447 B-9.861316 F2.548928
-  [   11] A: G1 X-10.434402771636679 Y1.854763086482289 B-9.892032477480075 F2.548927368182767
-        B: G1 X-10.517558 Y2.252006 B-9.838598 F2.548928
-  [   12] A: G1 X-10.463725552568528 Y1.953094883670223 B-9.887503941875716 F2.548927368182767
-        B: G1 X-10.529028 Y2.351565 B-9.815879 F2.548928
-  [   13] A: G1 X-10.484906279849646 Y2.052770793112736 B-9.874410201254499 F2.548927714607718
-        B: G1 X-10.529899 Y2.449037 B-9.783325 F2.548928
-  [   14] A: G1 X-10.506087007130763 Y2.152446702555249 B-9.861316460633283 F2.548927714607718
-        B: G1 X-10.530769 Y2.546508 B-9.750772 F2.548928
-  [   15] A: G1 X-10.517557612832169 Y2.252006008188412 B-9.838597719685708 F2.54892815302443
-        B: G1 X-10.520908 Y2.639872 B-9.708945 F2.548928
-  [   16] A: G1 X-10.529028218533576 Y2.351565313821575 B-9.815878978738136 F2.54892815302443
-        B: G1 X-10.511047 Y2.733237 B-9.667118 F2.548928
-  [   17] A: G1 X-10.529898718271207 Y2.44903681024301 B-9.783325294321912 F2.548927938218316
-        B: G1 X-10.491414 Y2.821065 B-9.617462 F2.548928
-  [   18] A: G1 X-10.530769218008839 Y2.546508306664445 B-9.750771609905689 F2.548927938218316
-        B: G1 X-10.471781 Y2.908894 B-9.567806 F2.548928
-  [   19] A: G1 X-10.52090831909512 Y2.639872407849908 B-9.708944718152111 F2.5489279179027067
-        B: G1 X-10.44372 Y2.990448 B-9.511913 F2.548928
-  [   20] A: G1 X-10.5110474201814 Y2.733236509035371 B-9.667117826398531 F2.5489279179027067
-        B: G1 X-10.41566 Y3.072002 B-9.456021 F2.548928
-  [   21] A: G1 X-10.491414096507373 Y2.821065318456002 B-9.617461832340815 F2.548927973850255
-        B: G1 X-10.380757 Y3.147297 B-9.395464 F2.548928
 ```
 
 ### v1 vs v2
-- counts=(2525,2524) aligned=True max_xyz_dev=4.915e-07 max_f_dev=4.994e-07 max_e_dev=0 out_of_tol=0 byte_equal=False
+- print moves: `counts=(2118,2118) identical=True aligned=True max_xyz_dev=0 max_f_dev=4.994e-07 max_e_dev=0 out_of_tol=0 first_divergence=none same_point_set=True same_point_multiset=True unique_points=(2091,2091) extra_visits=(0,0)`
+- all G1 moves: `counts=(2457,2457) identical=True aligned=True max_xyz_dev=0 max_f_dev=4.994e-07 max_e_dev=0 out_of_tol=0 first_divergence=none`
 
 ## Known residual deltas
 
-These are documented, characterized differences between the pipelines — not bugs in the harness. Each is either intrinsic to the pipeline implementation or already mitigated by the harness.
+These are documented, characterized differences between the pipelines, or harness-side mitigations that make their outputs comparable.
 
 ### v1 ignores its own `--flow` argument (mitigated)
 `id: v1-flow-override`
 
-`xcavate_11_30_25.py` line 3705 hardcodes `flow = 0.1609429886081009`, overriding the `--flow` argparse value. The harness sets `CANONICAL_PARAMS['flow'] = 0.1609429...` so all pipelines compute feedrates on the same flow constant; without this match the F values would diverge by the 0.1609/0.1272 = 1.265× ratio across every G1 move.
+`xcavate_11_30_25.py` line 3705 hardcodes `flow = 0.1609429886081009`, overriding the `--flow` argparse value (`xcavate_Science.py` does the same at its line 3576). The harness sets `CANONICAL_PARAMS['flow'] = 0.1609429...` so all pipelines compute feedrates on the same flow constant; without this match the F values would diverge by the 0.1609/0.1272 = 1.265× ratio across every G1 move.
 
-### v1 emits an extra leading `G90` before its first `G92`
-`id: preamble-line-shift`
+### Non-motion lines differ by pipeline and are excluded from the comparison
+`id: non-motion-lines`
 
-v1's preamble is `G90 / G92 .. / G90 F<feed> / ...`; v2's is `G92 .. / G90 F<feed> / ...`. This shifts every subsequent line index by 1 between the two streams. The harness compensates via `align_on_first_g1=True` in `numerical_diff`, so reported deviations are post-alignment and reflect actual trajectory drift rather than the index shift.
+v0 writes Aerotech commands that v1 and v2 do not: `VELOCITY ON`, `ROUNDING ON`, and `Enable` / `BRAKE` / `DWELL` around every pass (plus `DVAR`, `$COM=`, `$AP=` and `Call setPress` in multimaterial files). v1 starts with a `G90` that v2 omits, and v2 labels the first pass of a single-material file with a comment. A line-by-line comparison of whole files is therefore offset from the first such line onward; that offset, not a difference in toolpath, produced the 32–90 mm `v0` deviations listed in earlier versions of this report. The harness now compares G1 lines only (`scope="print"` and `scope="g1"` in `compare.numerical_diff`). The non-motion lines themselves are not compared.
 
 ### v1's multimaterial-pressure writer is gated on `custom_gcode == 1` (patched)
 `id: v1-mm-pressure-gate`
 
-Script line 4717 reads `if multimaterial == 1 and custom_gcode == 1 and printer_type == 0:`. Without `--custom 1` (and the auxiliary `inputs/custom/*.txt` template files it would then read), v1 silently skipped MM emission and only wrote `gcode_SM_pressure.txt` even for MM inputs — leading to `mm_trans=0` in our metrics. `v1_runner.py` rewrites that gate in memory so the MM writer runs without requiring custom template files. After the patch, v1 emits 184 nozzle transitions on the 61-vessel network (matching v2, which also emits 184; v1 and v2 are bit-identical here).
+Script line 4717 reads `if multimaterial == 1 and custom_gcode == 1 and printer_type == 0:`. Without `--custom 1` (and the auxiliary `inputs/custom/*.txt` template files it would then read), v1 silently skipped MM emission and only wrote `gcode_SM_pressure.txt` even for MM inputs — leading to `mm_trans=0` in our metrics. `v1_runner.py` rewrites that gate in memory so the MM writer runs without requiring custom template files. After the patch, v1 and v2 write the same G1 moves on both multimaterial networks (184 nozzle transitions on the 61-vessel network in each).
 
-### v2's iterative DFS produces one more raw pass than v1's recursive DFS
-`id: dfs-extra-pass`
+### v0's nozzle-change travel moves differ from v1/v2 on multimaterial networks
+`id: v0-mm-nozzle-change-travel`
 
-v2 uses an explicit-stack iterative DFS in `xcavate/core/pathfinding.py` with reversed neighbour push order; v1 uses a recursive DFS that iterates `graph[node]` in native order. On the 4-vessel network, v2 produces **14 raw passes** (lengths sorted: 5, 11, 12, 13, 20, 33, 68, 97, 113, 163, 203, 227, 397, 418) while v1 produces **13**. The extra pass is typically a 2-node bridge through a branchpoint that v1 absorbs into an adjacent pass. Same vessels are printed; the split boundary differs.
-
-### `run_full_gap_closure_pipeline` distributes branchpoint nodes differently
-`id: gap-closure-branchpoint-distribution`
-
-After subdivision (which is algorithmically equivalent in both pipelines), v2's gap-closure prepends/appends shared branchpoint nodes to stitch passes — e.g. v2 pass 1 starts with `[1571, 1572, ...]` even though `subdivide_passes` returned `[1572, ...]`. Pass 2 ends with the same node it started with (`[985, 489, ..., 393, 985]`). v1's gap closure makes the same kind of additions but distributes them across different passes, leaving one fewer net pass. Net effect: same printed segments and same vessel coverage, slightly different pass boundaries and therefore slightly different jog choreography between passes.
-
-### Branchpoint daughter-selection ties resolved differently across pipelines
-`id: branchpoint-tiebreak-large-network`
-
-On dense vasculature (e.g., the 500-vessel network with 63,904 interpolated points), some vessel endpoints have two or more candidate "daughter" nodes at *exactly equal* distance. Each pipeline uses a different tiebreaker:
-  • v2 → `scipy.cKDTree.query(point, k=N)` (binary tree)
-  • v1 → nested-loop brute force with strict-less comparison
-  • v0 → nested-loop brute force with slightly different loop ordering than v1
-When ties occur, the three implementations pick different daughter nodes. On the 4/9/14-vessel networks ties are rare, so the graphs match exactly (`v1 ↔ v2 = 0` mm). On the 500-vessel network ~38 adjacency-list entries differ between v2 and v1 — different branchpoint daughter pairs cascade through DFS into a different pass order, producing the ~70 mm `max_xyz_dev` between every pair (v0↔v1 = 71.16, v0↔v2 = 69.94, v1↔v2 = 70.19). All three pipelines still print the same vessels with the same total path; only the visit order differs.
-
-To force byte-equivalence we'd need to add an explicit secondary tiebreaker (e.g., "on equal distance, pick smaller node index") and apply it identically to all three implementations. None of the three is currently "correct" — they're all valid choices for the same geometric configuration.
+On multimaterial networks the print (deposition) moves of v0, v1 and v2 are the same, but the travel moves written at each nozzle change are not, so the `all G1` comparison against v0 is not identical. `xcavate_Science.py` hardcodes the nozzle change (script lines ~4027–4126): both heads are raised by `amount_up = 30` mm (60 mm before the first pass), the stage shifts 103 mm in X at `F5` (`F10` before the first pass), and the heads are lowered again. v1 and v2 take these from their arguments: they raise by `container_height + amount_up` (50 + 10 = 60 mm at the harness settings), shift X at the `jog_translation` speed (`F10`), and add a Y shift of `offset_y` (±0.5 mm) that v0 does not have. v0 has no command-line arguments for these values, so the harness cannot make them match.
